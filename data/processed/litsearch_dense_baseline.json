@@ -1,0 +1,27 @@
+{
+  "overall": {
+    "R@5": 0.5073,
+    "R@20": 0.6652,
+    "nDCG@10": 0.4488
+  },
+  "by_set": {
+    "R@5": {
+      "inline_acl": 0.4323,
+      "inline_nonacl": 0.4644,
+      "manual_acl": 0.5484,
+      "manual_iclr": 0.6374
+    },
+    "R@20": {
+      "inline_acl": 0.5827,
+      "inline_nonacl": 0.6285,
+      "manual_acl": 0.6968,
+      "manual_iclr": 0.8022
+    },
+    "nDCG@10": {
+      "inline_acl": 0.3978,
+      "inline_nonacl": 0.4056,
+      "manual_acl": 0.4854,
+      "manual_iclr": 0.5613
+    }
+  }
+}

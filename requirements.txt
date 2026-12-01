@@ -1,0 +1,11 @@
+# torch with CUDA: pip install torch --index-url https://download.pytorch.org/whl/cu128
+torch>=2.11
+sentence-transformers==6.3.0
+faiss-cpu==1.16.0
+rank-bm25==0.2.2
+datasets==5.2.0
+pandas==3.0.6
+pyarrow==26.0.1
+numpy==2.5.3
+pylatexenc==2.11
+requests==2.31.0

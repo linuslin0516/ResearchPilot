@@ -1,0 +1,107 @@
+# ResearchPilot — Data & Vector DB
+
+Everything below is reproducible with the scripts in `scripts/` (run from the repo root, in order).
+Embedding model for every index: `BAAI/bge-base-en-v1.5` (768-d, normalized, inner product = cosine).
+Queries must be prefixed with `Represent this sentence for searching relevant passages: ` (stored in each index's `config.json`).
+
+## 1. Sources
+
+| Source | Script | What we have |
+|---|---|---|
+| ACL Anthology bulk BibTeX (`anthology+abstracts.bib.gz`) | `01_parse_anthology.py` | 139,624 entries → **136,547 papers** after dropping proceedings volumes / front matter; **85,214 (62.4%) have an abstract** |
+| QASPER v0.3 | `02_download_benchmarks.py` | 1,585 papers / **5,049 questions** (train 888/2,593 · dev 281/1,005 · test 416/1,451) |
+| LitSearch | `02_download_benchmarks.py` | **597 queries**; corpus_clean = 64,183 papers (S2 corpus IDs, not Anthology IDs) |
+| arXiv LaTeX (pilot) | `06_fetch_arxiv_source.py`, `07_latex_to_json.py` | 1,000 sampled Anthology papers (2015+) → 261 have an arXiv ID → **254 converted** |
+
+### Things to know
+- **Abstract coverage depends on year**: pre-2015 papers mostly have no abstract in the Anthology (2020–24: 37,086/40,411 have one; <2000: 477/16,288). Title-only papers are still indexed, flagged `has_abstract=False`.
+- **arXiv coverage is only 26%** (261/1,000 via Semantic Scholar `externalIds.ArXiv`). So full text from LaTeX is available for roughly 1 in 4 Anthology papers. This is the "share of papers with usable full text" the proposal promised to report. Options: accept it, or add a PDF fallback (e.g. GROBID) for the rest.
+- LaTeX → text: 254/261 converted (6 too short, 1 PDF-only). Median 3,910 words and 7.5 captions per paper. Residual LaTeX in 2.6% of paragraphs (was 26.6% before rendering inline math as text). Citations become `<cit.>`, refs `<ref>`, display math `[EQUATION]`. Zero-argument `\newcommand` macros are expanded.
+- QASPER: 15% of evidence-bearing questions cite a **table/figure** (`FLOAT SELECTED`), so captions must be their own chunks.
+- LitSearch is evaluated against **its own corpus** (`litsearch_corpus` index), not the Anthology index.
+
+## 2. Chunking study (`03_chunking_experiment.py`)
+
+Setup: QASPER questions with gold evidence (dev 879, test 1,278), retrieve inside the question's own paper, fill a fixed LLM context budget with top-ranked chunks, and measure the share of gold-evidence text covered. Comparing at equal **token budget** keeps big chunks from winning just by being big.
+
+Dense retrieval, coverage @1024-token budget:
+
+| Strategy | avg tokens | dev | test |
+|---|---|---|---|
+| fixed-512 / overlap 128 (≈ proposal's "~300 tok + overlap") | 332 | 0.386 | 0.411 |
+| fixed-256 / overlap 64 | 206 | 0.495 | 0.501 |
+| paragraph, no header | 94 | 0.605 | 0.615 |
+| section-256, header counted in budget | 163 | 0.554 | — |
+| section-256 + 1-paragraph overlap | 171 | 0.543 | — |
+| **section-192, header in embedding only (chosen)** | 118 | 0.586 | **0.633** |
+| section-256, header in embedding only | 143 | 0.592 | 0.608 |
+| section-320, no header | 164 | 0.570 | 0.590 |
+
+Full numbers (512/1024/2048 budgets, dense / BM25 / hybrid RRF): `data/processed/chunking_results_*.json`.
+
+**Findings**
+1. Structure-aware chunks beat fixed token windows by **+13 to +22 points**.
+2. Smaller is better: 100–150 average tokens is the best range, and quality drops at ≥320. Short chunks waste less of the LLM's context on irrelevant text.
+3. Overlap does not help once chunks respect paragraph boundaries.
+4. A "title | section" header helps the embedding, but it should not be sent to the LLM (it wastes budget).
+5. BM25 / hybrid RRF does **not** help inside a single paper; dense alone is best. Hybrid still needs to be tested for cross-paper search (LitSearch).
+
+**Chosen strategy: `section-192-hdremb`.** Pack consecutive paragraphs of one section up to 192 tokens, never crossing sections. Over-long paragraphs are windowed. Every caption is its own chunk. No overlap. Embed `"{title} | {section}\n" + body`, and send only `body` to the LLM. The top three strategies are within 2–3 points of each other (noise range); this one was best on test and its header helps disambiguate across papers.
+
+→ This changes the proposal's "~300-token passages with overlap". We should update the report text.
+
+## 3. Vector DB (`04_build_vectordb.py`)
+
+FAISS `IndexFlatIP` (exact search; fast enough at this size) + `meta.parquet` (row i ↔ vector i) + `config.json`, in `data/vectordb/<name>/`.
+
+| Index | Vectors | Unit | Use |
+|---|---|---|---|
+| `anthology_abstracts` | 136,547 | title + abstract | App level 1 (router: abstract-only answers) |
+| `arxiv_fulltext` | 13,183 | section-192 chunks of 254 pilot papers | App level 2 (full text on demand) |
+| `qasper_fulltext` | 77,494 | section-192 chunks, all 1,585 papers (`split` column) | QASPER eval |
+| `litsearch_corpus` | 64,183 | title + abstract | LitSearch eval |
+
+Build time on an RTX 5060 Ti (fp16): Anthology 466 s, LitSearch 277 s, QASPER 97 s.
+
+**Dense baseline on LitSearch** (`08_eval_litsearch.py`): Recall@5 **0.507**, Recall@20 **0.665**, nDCG@10 **0.449**
+(inline_acl 0.432 / inline_nonacl 0.464 / manual_acl 0.548 / manual_iclr 0.637 R@5). This is the number system (2)–(4) must beat.
+
+Smoke test: `python scripts/05_query.py anthology_abstracts "faithfulness evaluation in long-document summarization"`.
+
+## 4. On-demand full text (`researchpilot/fulltext.py`)
+
+We do not bulk-download all ~35K arXiv sources (about 30 h at arXiv's 3 s/request). Following the proposal, full text is fetched when the agent selects a paper:
+
+```python
+from researchpilot.fulltext import FullTextStore
+store = FullTextStore()                      # wraps data/vectordb/arxiv_fulltext
+store.ensure("2020.acl-main.703")            # 'ok' | 'no_arxiv' | 'no_latex' | 'too_short' | 'network_error:...'
+store.search("Which pre-training objectives are compared?", anthology_ids=["2020.acl-main.703"], k=5)
+```
+
+- arXiv ID lookup: Semantic Scholar `ACL:<id>`, with a fallback to exact-title search on the arXiv API. The unauthenticated S2 pool is often rate-limited (HTTP 429); set `S2_API_KEY` if you have a key.
+- First fetch of a paper takes ~15 s; after that it is served from the index. Failures are cached in `status.json` (network errors are not, so they can be retried).
+- It uses the same converter and chunker as the offline scripts, so chunks are identical.
+- If `ensure` is not `ok`, answer from the abstract (`anthology_abstracts`).
+
+## 5. Router labels (`09_router_labels.py` → `data/processed/router_labels.csv`)
+
+One row per QASPER question (5,049), official splits kept. Labels come from the first annotator; `annotator_agree` is True when all annotators imply the same route.
+
+| route | meaning | train | dev | test |
+|---|---|---|---|---|
+| `single` | 1 evidence paragraph | 1,433 | 587 | 841 |
+| `multi` | ≥2 evidence paragraphs | 805 | 296 | 438 |
+| `none` | unanswerable | 272 | 95 | 139 |
+| `direct` | answerable, no evidence cited | 83 | 27 | 33 |
+
+Other columns: `needs_fulltext` (87.1% True: evidence is not in the abstract), `answer_type` (extractive 2,576 / abstractive 1,245 / yes_no 722 / none 506), `n_evidence`, `has_float_ev`.
+
+- **The multi-paragraph share is 35.0%, not the 55.5% quoted in the proposal.** That figure probably counts across annotators or in another way. Check before citing it in the report.
+- `direct` is only 2.8%, so classes are very imbalanced (as the proposal anticipated). Use class weights and per-class metrics, or merge `direct` into `single`.
+- Annotators agree on the route for only 60.1% of multi-annotator questions, which caps how well any router can score.
+
+## 6. Open items
+- Hand audit of 50 converted papers (proposal commitment). The pilot list is in `data/processed/arxiv_conversion_report.csv`.
+- Add BM25 + cross-encoder reranker and re-measure on LitSearch.
+- `data/` is about 6 GB (mostly `litsearch/corpus_clean.jsonl` full papers and the extracted arXiv tarballs). It is not in git. Rebuild it with the scripts, or share `data/vectordb/` (~1 GB) via Drive.

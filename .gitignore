@@ -1,0 +1,12 @@
+# data is large: rebuild with scripts/ or share data/vectordb via Drive
+data/raw/
+data/vectordb/
+data/processed/*.jsonl
+!data/processed/*.json
+!data/processed/*.csv
+
+__pycache__/
+*.pyc
+.venv/
+.env
+.ipynb_checkpoints/
