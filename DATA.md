@@ -104,4 +104,4 @@ Other columns: `needs_fulltext` (87.1% True: evidence is not in the abstract), `
 ## 6. Open items
 - Hand audit of 50 converted papers (proposal commitment). The pilot list is in `data/processed/arxiv_conversion_report.csv`.
 - Add BM25 + cross-encoder reranker and re-measure on LitSearch.
-- `data/` is about 6 GB (mostly `litsearch/corpus_clean.jsonl` full papers and the extracted arXiv tarballs). It is not in git. Rebuild it with the scripts, or share `data/vectordb/` (~1 GB) via Drive.
+- `data/` is about 6 GB (mostly `litsearch/corpus_clean.jsonl` full papers and the extracted arXiv tarballs). It is not in git. The prebuilt `data/vectordb/` + `anthology_papers.jsonl` are in the GitHub release `data-v1` (see README → Setup).

@@ -25,7 +25,16 @@ pip install torch --index-url https://download.pytorch.org/whl/cu128   # or the 
 pip install -r requirements.txt
 ```
 
-`data/` (~6 GB) is **not in git**. Either get `data/vectordb/` (~1 GB) from the shared Drive, or rebuild everything:
+`data/` (~6 GB) is **not in git**. The prebuilt vector DB is attached to the [`data-v1` release](https://github.com/linuslin0516/ResearchPilot/releases/tag/data-v1). **Use this** (~670 MB download):
+
+```bash
+mkdir -p data/processed
+gh release download data-v1 -R linuslin0516/ResearchPilot -D data
+tar -xzf data/vectordb.tar.gz -C data && rm data/vectordb.tar.gz
+gunzip -c data/anthology_papers.jsonl.gz > data/processed/anthology_papers.jsonl && rm data/anthology_papers.jsonl.gz
+```
+
+You only need the raw data (QASPER JSON, LitSearch, arXiv sources) for evaluation or for rebuilding. Get it with `02_download_benchmarks.py`. To rebuild everything from scratch:
 
 ```bash
 mkdir -p data/raw data/processed
