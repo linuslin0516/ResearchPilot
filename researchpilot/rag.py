@@ -11,6 +11,15 @@ CITATION = re.compile(r"\[(E\d+)\]")
 NO_EVIDENCE = "The available evidence is insufficient to answer this question."
 
 
+def make_evidence(row, section, text):
+    acl_id = row["anthology_id"]
+    arxiv_id = row.get("arxiv_id")
+    return {"paper_id": acl_id, "title": row["title"], "section": section,
+            "text": text,
+            "paper_url": f"https://aclanthology.org/{quote(acl_id, safe='')}/",
+            "text_url": f"https://arxiv.org/abs/{quote(arxiv_id, safe='/')}" if arxiv_id else None}
+
+
 class Generator:
     def __init__(self):
         self.base = os.getenv("LLM_BASE_URL", "http://127.0.0.1:8000/v1").rstrip("/").removesuffix("/v1")
@@ -118,29 +127,25 @@ class Retriever:
             _, positions = self.index.search(vector, 20)
             selected = self.abstracts.iloc[[i for i in positions[0] if i >= 0]]
 
-        def evidence(row, section, text):
-            acl_id = row["anthology_id"]
-            arxiv_id = row.get("arxiv_id")
-            return {"paper_id": acl_id, "title": row["title"], "section": section,
-                    "text": text,
-                    "paper_url": f"https://aclanthology.org/{quote(acl_id, safe='')}/",
-                    "text_url": f"https://arxiv.org/abs/{quote(arxiv_id, safe='/')}" if arxiv_id else None}
-
         rows = selected.to_dict("records")
         ids = [row["anthology_id"] for row in rows if self.fulltext.has(row["anthology_id"])][:5]
         hits = self.fulltext.search(question, anthology_ids=ids, k=24) if mode == "fulltext" and ids else []
         hits_with_text = [hit for hit in hits if isinstance(hit["text"], str) and hit["text"].strip()]
         if compare:
-            first_hits = {}
-            for hit in hits_with_text:
-                first_hits.setdefault(hit["anthology_id"], hit)
-            hits_with_text = list(first_hits.values()) + [
-                hit for hit in hits_with_text if hit is not first_hits[hit["anthology_id"]]
-            ]
+            hits_with_text = prioritize_distinct_papers(hits_with_text)
         body_ids = {hit["anthology_id"] for hit in hits_with_text}
         abstract_rows = rows if mode == "abstract" else rows[:5]
-        return [evidence(hit, hit["section"] or "Full text", hit["text"]) for hit in hits_with_text] + [
-            evidence(row, "Abstract", row["abstract"]) for row in abstract_rows
+        return [make_evidence(hit, hit["section"] or "Full text", hit["text"]) for hit in hits_with_text] + [
+            make_evidence(row, "Abstract", row["abstract"]) for row in abstract_rows
             if row["anthology_id"] not in body_ids
             and isinstance(row["abstract"], str) and row["abstract"].strip()
         ]
+
+
+def prioritize_distinct_papers(hits):
+    first_hits = {}
+    for hit in hits:
+        first_hits.setdefault(hit["anthology_id"], hit)
+    return list(first_hits.values()) + [
+        hit for hit in hits if hit is not first_hits[hit["anthology_id"]]
+    ]

@@ -1,10 +1,13 @@
 """Run from the repository root with: python -m streamlit run rag_app.py."""
+import os
 from html import escape
+from time import perf_counter
 from urllib.error import URLError
 
 import streamlit as st
 
-from researchpilot.rag import CITATION, Generator, Retriever
+from researchpilot.paper_retrieval import ABSTRACT_THRESHOLD, K1, K2, PaperRetriever
+from researchpilot.rag import ROOT, CITATION, Generator, Retriever
 
 st.set_page_config(page_title="ResearchPilot")
 st.title("ResearchPilot")
@@ -15,12 +18,21 @@ def load_retriever():
     return Retriever()
 
 
+@st.cache_resource
+def load_paper_retriever(index_root, k1, k2, threshold):
+    return PaperRetriever(index_root, k1, k2, threshold)
+
+
 with st.form("research"):
     question = st.text_area("Research question")
     paper_id = st.text_input("ACL Anthology ID (optional)")
-    mode = st.selectbox("Evidence", ["fulltext", "abstract"],
-                        format_func={"fulltext": "Cached full text and abstracts",
-                                     "abstract": "Abstracts only"}.get)
+    modes = {
+        "traditional": "Traditional RAG · full-text retrieval",
+        "adaptive": "Adaptive RAG · abstract-first retrieval",
+        "fulltext": "Baseline · cached full text and abstracts",
+        "abstract": "Baseline · abstracts only",
+    }
+    mode = st.selectbox("Retrieval mode", list(modes), index=2, format_func=modes.get)
     compare = st.checkbox("Prioritize evidence from multiple papers")
     submitted = st.form_submit_button("Find evidence and answer")
 
@@ -28,8 +40,23 @@ if submitted and question.strip():
     st.session_state.pop("research_result", None)
     try:
         with st.spinner("Retrieving papers and generating an answer…"):
-            candidates = load_retriever().retrieve(question.strip(), mode, paper_id.strip() or None, compare)
-            result = Generator().answer(question.strip(), candidates)
+            question_text = question.strip()
+            selected_paper = paper_id.strip() or None
+            if mode in ("traditional", "adaptive"):
+                retriever = load_paper_retriever(
+                    os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")),
+                    int(os.getenv("RAG_K1", str(K1))), int(os.getenv("RAG_K2", str(K2))),
+                    float(os.getenv("RAG_ABSTRACT_THRESHOLD", str(ABSTRACT_THRESHOLD))),
+                )
+                candidates, trace = retriever.retrieve(question_text, mode, selected_paper, compare)
+            else:
+                candidates = load_retriever().retrieve(question_text, mode, selected_paper, compare)
+                trace = None
+            started = perf_counter()
+            result = Generator().answer(question_text, candidates)
+            if trace:
+                trace["timing_seconds"]["generation_with_packing"] = perf_counter() - started
+                result["retrieval"] = trace
     except (OSError, ValueError, RuntimeError, KeyError, URLError) as exc:
         st.error(str(exc))
     else:
@@ -46,3 +73,8 @@ if result := st.session_state.get("research_result"):
         st.link_button("ACL Anthology paper", source["paper_url"])
         if source["text_url"]:
             st.link_button("arXiv source version", source["text_url"])
+
+    if trace := result.get("retrieval"):
+        with st.expander("Retrieval details"):
+            st.json(trace)
+            st.caption(f"Evidence tokens: {result['evidence_tokens']}")

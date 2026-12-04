@@ -143,3 +143,10 @@ The demo defaults to the same machine's Qwen service. Set `LLM_BASE_URL`,
 Pick abstract-only or cached-full-text mode, optionally enter an ACL Anthology
 ID, and click an answer citation to view the exact evidence supplied to Qwen.
 The full-text mode reads the existing index without downloading more papers.
+
+The same interface also offers **Traditional RAG** (full-text-only paper recall)
+and **Adaptive RAG** (abstract-first recall with full-text backfill). Both rerank
+papers with `BAAI/bge-reranker-base`, then select cited evidence from the retained
+papers. Use `RAG_INDEX_ROOT` to point both modes at the comparison corpus and
+`RAG_K1`, `RAG_K2`, and `RAG_ABSTRACT_THRESHOLD` to configure the run. See the
+architecture guides above for defaults and the evaluation protocol.

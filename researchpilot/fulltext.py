@@ -89,21 +89,41 @@ class FullTextStore:
             self.status_path.write_text(json.dumps(self.status, indent=0))
             return st
 
+    def encode_query(self, query: str):
+        return self.model.encode(
+            [self.cfg["query_prefix"] + query], normalize_embeddings=True
+        ).astype(np.float32)[0]
+
     def search(self, query: str, anthology_ids: list[str] | None = None, k: int = 5):
-        q = self.model.encode([self.cfg["query_prefix"] + query], normalize_embeddings=True).astype(np.float32)[0]
+        return self.search_vector(self.encode_query(query), anthology_ids, k)
+
+    def search_vector(self, vector, anthology_ids=None, k=5, one_per_paper=False):
+        if k <= 0:
+            return []
         if anthology_ids:
-            rows = np.where(self.meta["anthology_id"].isin(anthology_ids))[0]
-            if len(rows) == 0:
+            rows = np.flatnonzero(self.meta["anthology_id"].isin(anthology_ids))
+            if not len(rows):
                 return []
-            E = np.vstack([self.index.reconstruct(int(i)) for i in rows])
-            s = E @ q
-            top = np.argsort(-s)[:k]
-            pairs = [(float(s[j]), int(rows[j])) for j in top]
+            scores = self.index.reconstruct_batch(rows) @ vector
+            order = np.argsort(-scores, kind="stable")
+            pairs = ((float(scores[i]), int(rows[i])) for i in order)
         else:
-            S, I = self.index.search(q[None], k)
-            pairs = [(float(a), int(b)) for a, b in zip(S[0], I[0]) if b >= 0]
-        return [{"score": sc, **self.meta.iloc[i][["anthology_id", "arxiv_id", "chunk_id", "title", "section", "kind", "text"]].to_dict()}
-                for sc, i in pairs]
+            scores, rows = self.index.search(vector[None], k)
+            pairs = ((float(score), int(row)) for score, row in zip(scores[0], rows[0]) if row >= 0)
+
+        hits, seen = [], set()
+        columns = ["anthology_id", "arxiv_id", "chunk_id", "title", "section", "kind", "text"]
+        for score, row in pairs:
+            record = self.meta.iloc[row][columns].to_dict()
+            if one_per_paper:
+                paper_id = record["anthology_id"]
+                if paper_id in seen or not isinstance(record["text"], str) or not record["text"].strip():
+                    continue
+                seen.add(paper_id)
+            hits.append({"score": score, **record})
+            if len(hits) == k:
+                break
+        return hits
 
     # ------------------------------------------------------------------ internals
     def _arxiv_id(self, anthology_id):

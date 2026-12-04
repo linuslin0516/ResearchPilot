@@ -65,7 +65,9 @@ If K1 is 20 and 12 abstract candidates pass, add up to 8 distinct papers from fu
 4. **Measure complete latency.** Time abstract retrieval, threshold filtering, corpus-wide full-text search, within-paper passage search, reranking, and generation. Report end-to-end p50/p95 under matched hardware, warm-up, and cache conditions. Track the rate of full-text fallback and compare latency alongside answer and citation quality.
 5. **Inspect the case where abstracts fill K1.** Relevant papers whose key terms appear only in the body can be missed. Record those failures in the evaluation. If warranted, use validation data to test an extension that reserves a small number of candidate slots for full-text retrieval.
 
-Both target pipelines and the shared reranker are planned. The sections below describe the existing working demo.
+Both pipelines are available in the [ResearchPilot app](../rag_app.py) through the Traditional RAG and Adaptive RAG options. They share the [paper retrieval and reranking implementation](../researchpilot/paper_retrieval.py). The CPU reranker is `BAAI/bge-reranker-base`, loaded on first use. **Retrieval details** shows candidates from each index, retained papers, whether corpus-wide full-text search ran, and stage timings.
+
+Set `RAG_INDEX_ROOT` to a directory containing `anthology_abstracts` and `arxiv_fulltext`, or use the default `data/vectordb`. Adaptive RAG limits abstract retrieval to the papers in that full-text index. Traditional RAG reads the full-text index only. The existing cache can exercise both pipelines before the fixed 10,000-paper bundle arrives. `RAG_K1`, `RAG_K2`, and `RAG_ABSTRACT_THRESHOLD` default to **20, 5, and 0.55**. **Calibrate the provisional 0.55 threshold before evaluation.** The sections below describe the existing baseline demo.
 
 ## Current baseline architecture
 
@@ -125,4 +127,4 @@ In the [QASPER evidence experiment](https://github.com/linuslin0516/ResearchPilo
    ```
 
 4. Open `http://127.0.0.1:8501/` in a browser **on the RTX 3080 host**. Try an abstract question, a full-text question with a known paper, and a question with insufficient evidence. Record candidates, passages, answers, and citations, and open citations to inspect their source text.
-5. After validating the local pipeline, implement automated routing and multi-step retrieval before moving to GCP. The router, live full-text fetching, BM25, reranking, and cross-paper experiments are follow-up work.
+5. After validating the local pipeline, implement automated routing and multi-step retrieval before moving to GCP. Automatic routing based on evidence sufficiency, live full-text fetching, BM25, and cross-paper experiments are follow-up work.
