@@ -1,0 +1,51 @@
+{
+  "dataset": "QASPER v0.3",
+  "split": "test",
+  "model": "BAAI/bge-base-en-v1.5",
+  "context_budget_tokens": 1024,
+  "papers_evaluated": 410,
+  "methods": {
+    "paragraph": {
+      "overall": {
+        "questions": 1278,
+        "coverage": 0.661189,
+        "full_at_50_percent": 0.579812,
+        "mean_context_tokens": 1018.38
+      },
+      "multi_paragraph": {
+        "questions": 367,
+        "coverage": 0.569255,
+        "full_at_50_percent": 0.324251,
+        "mean_context_tokens": 1019.42
+      }
+    },
+    "section-192-hdremb": {
+      "overall": {
+        "questions": 1278,
+        "coverage": 0.656119,
+        "full_at_50_percent": 0.589202,
+        "mean_context_tokens": 1015.87
+      },
+      "multi_paragraph": {
+        "questions": 367,
+        "coverage": 0.581648,
+        "full_at_50_percent": 0.381471,
+        "mean_context_tokens": 1016.03
+      }
+    },
+    "paragraph-plus-neighbors": {
+      "overall": {
+        "questions": 1278,
+        "coverage": 0.631116,
+        "full_at_50_percent": 0.558685,
+        "mean_context_tokens": 1018.8
+      },
+      "multi_paragraph": {
+        "questions": 367,
+        "coverage": 0.564668,
+        "full_at_50_percent": 0.346049,
+        "mean_context_tokens": 1019.37
+      }
+    }
+  }
+}

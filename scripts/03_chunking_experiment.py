@@ -29,13 +29,13 @@ def norm(s):
 def build_doc(paper):
     """Units = paragraphs (with section) + figure/table captions. Returns text, unit spans."""
     parts, units, pos = [], [], 0
-    for sec in paper["full_text"]:
+    for section_id, sec in enumerate(paper["full_text"]):
         name = norm(sec["section_name"] or "")
         for p in sec["paragraphs"]:
             p = norm(p)
             if not p:
                 continue
-            units.append({"start": pos, "end": pos + len(p), "section": name, "kind": "para", "text": p})
+            units.append({"start": pos, "end": pos + len(p), "section": name, "section_id": section_id, "kind": "para", "text": p})
             parts.append(p); pos += len(p) + 2
     for ft in paper.get("figures_and_tables", []):
         c = norm(ft.get("caption", ""))
