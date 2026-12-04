@@ -6,7 +6,7 @@ The first release runs two-stage vector retrieval on the RTX 3080 host. It finds
 
 ## Target architecture for the 10,000-paper comparison
 
-Both pipelines use a fixed corpus of approximately 10,000 papers with full text. The abstract index stores one vector per available abstract. The full-text index stores one vector per passage. Both use the same `paper_id`. Before evaluation, freeze the data snapshot and record the number of full-text papers, abstract coverage, and passage count. The current demo uses the broader 136,547-entry paper index. The controlled experiment restricts abstract retrieval to the 10,000-paper corpus.
+All three pipelines use a fixed corpus of approximately 10,000 papers with full text. The abstract index stores one vector per available abstract. The full-text index stores one vector per passage. Both use the same `paper_id`. Before evaluation, freeze the data snapshot and record the number of full-text papers, abstract coverage, and passage count. The current demo uses the broader 136,547-entry paper index. The controlled experiment restricts abstract retrieval to the 10,000-paper corpus.
 
 **K1** is the maximum number of unique papers sent to the paper reranker. **K2** is the maximum number of papers retained after reranking. For Adaptive RAG, the abstract candidates and full-text additions together can contribute at most K1 papers. Passage counts use separate limits.
 
@@ -44,6 +44,26 @@ flowchart TD
 
 If K1 is 20 and 12 abstract candidates pass, add up to 8 distinct papers from full-text retrieval. If none pass, use the traditional pipeline's full-text candidate retrieval. If fewer than K1 candidates are available across both indexes, rerank the candidates found. When abstracts fill all K1 slots, the pipeline skips the corpus-wide full-text search. It still retrieves passages within candidate papers for shared reranking and final evidence selection.
 
+### Adaptive Hybrid RAG with keyword and semantic abstract ranking
+
+```mermaid
+flowchart TD
+    Q["User question"] --> D["Search abstracts with BGE and FAISS"]
+    Q --> B["Search titles and abstracts in the same corpus with BM25"]
+    D --> F["Filter low similarity and fuse ranked lists with RRF"]
+    B --> F
+    F --> P["Retain up to K1 distinct papers"]
+    P --> A{"Are K1 papers available?"}
+    A -- "No" --> C["Backfill from full-text vectors and deduplicate by paper ID"]
+    A -- "Yes" --> R["Apply the shared reranker and retain K2"]
+    C --> R
+    R --> E["Select full-text evidence, generate with Qwen, and show citations"]
+```
+
+BM25 searches titles and abstracts in the same paper set. Query tokenization removes common English stop words and preserves hyphenated and dotted terms. The semantic list uses the existing Adaptive similarity threshold. The keyword list requires a positive BM25 score. Each list retrieves up to 100 candidates by default, with depth increasing to K1 if K1 exceeds 100. Equal-weight **reciprocal rank fusion (RRF)** assigns each rank a contribution of `1 / (60 + rank)`, starting at rank 1. A paper can qualify through either list, with contributions summed when both lists contain it. Full-text backfill, reranking, and generation reuse the Adaptive pipeline. The retrieval trace records both input rankings and the fused selection.
+
+Run `python scripts/adaptive_hybrid_rag.py "Your question" --k1 20 --k2 10`. Use the same K1, K2, and evidence budget for Traditional, Adaptive, and Adaptive Hybrid. The Adaptive–Hybrid comparison isolates the first-stage candidate ranking. Alongside answer quality, citation support, and latency, record whether keyword retrieval finds papers missed by semantic retrieval and whether weak lexical matches fill candidate slots. Recall quality requires empirical validation.
+
 ### Suggested parameters
 
 | Parameter | Starting value | Rationale and validation |
@@ -65,7 +85,7 @@ If K1 is 20 and 12 abstract candidates pass, add up to 8 distinct papers from fu
 4. **Measure complete latency.** Time abstract retrieval, threshold filtering, corpus-wide full-text search, within-paper passage search, reranking, and generation. Report end-to-end p50/p95 under matched hardware, warm-up, and cache conditions. Track the rate of full-text fallback and compare latency alongside answer and citation quality.
 5. **Inspect the case where abstracts fill K1.** Relevant papers whose key terms appear only in the body can be missed. Record those failures in the evaluation. If warranted, use validation data to test an extension that reserves a small number of candidate slots for full-text retrieval.
 
-Both pipelines are available in the [ResearchPilot app](../rag_app.py) through the Traditional RAG and Adaptive RAG options. They share the [paper retrieval and reranking implementation](../researchpilot/paper_retrieval.py). The CPU reranker is `BAAI/bge-reranker-base`, loaded on first use. **Retrieval details** shows candidates from each index, retained papers, whether corpus-wide full-text search ran, and stage timings.
+All three pipelines are available in the [ResearchPilot app](../rag_app.py) through the Traditional RAG, Adaptive RAG, and Adaptive Hybrid RAG options. They share the [paper retrieval and reranking implementation](../researchpilot/paper_retrieval.py). The CPU reranker is `BAAI/bge-reranker-base`, loaded on first use. **Retrieval details** shows candidates from each index, retained papers, whether corpus-wide full-text search ran, and stage timings.
 
 Set `RAG_INDEX_ROOT` to a directory containing `anthology_abstracts` and `arxiv_fulltext`, or use the default `data/vectordb`. Adaptive RAG limits abstract retrieval to the papers in that full-text index. Traditional RAG reads the full-text index only. The existing cache can exercise both pipelines before the fixed 10,000-paper bundle arrives. `RAG_K1`, `RAG_K2`, and `RAG_ABSTRACT_THRESHOLD` default to **20, 5, and 0.55**. **Calibrate the provisional 0.55 threshold before evaluation.** The sections below describe the existing baseline demo.
 

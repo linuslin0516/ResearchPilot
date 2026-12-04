@@ -167,7 +167,7 @@ def run_cli(mode, allow_baseline=False):
                         default=os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")))
     parser.add_argument("--k1", type=int, default=os.getenv("RAG_K1", str(K1)))
     parser.add_argument("--k2", type=int, default=os.getenv("RAG_K2", str(K2)))
-    if mode == "adaptive":
+    if mode in ("adaptive", "adaptive-hybrid"):
         parser.add_argument("--abstract-threshold", type=float,
                             default=os.getenv("RAG_ABSTRACT_THRESHOLD", str(ABSTRACT_THRESHOLD)))
     if allow_baseline:

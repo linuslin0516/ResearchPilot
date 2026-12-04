@@ -1,6 +1,7 @@
 """Traditional and abstract-first retrieval over one fixed full-text corpus."""
 import json
 import math
+import re
 from functools import cached_property
 from pathlib import Path
 from time import perf_counter
@@ -11,6 +12,9 @@ K1 = 20
 K2 = 5
 PASSAGE_LIMIT = 24
 FULLTEXT_DEPTHS = (100, 200, 400)
+PAPER_MODES = ("traditional", "adaptive", "adaptive-hybrid")
+HYBRID_DEPTH = 100
+KEYWORD = re.compile(r"[\w]+(?:[-.][\w]+)*")
 ABSTRACT_THRESHOLD = 0.55  # Provisional; calibrate on the fixed corpus before evaluating.
 RERANKER_MODEL = "BAAI/bge-reranker-base"
 RERANKER_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"
@@ -60,7 +64,17 @@ class PaperRetriever:
         scoped = faiss.IndexFlatIP(index.d)
         if len(rows):
             scoped.add(index.reconstruct_batch(rows))
-        return scoped, ids, config["query_prefix"]
+        abstracts = metadata.iloc[rows]
+        texts = (abstracts["title"].fillna("") + " " + abstracts["abstract"]).tolist()
+        return scoped, ids, config["query_prefix"], texts
+
+    @cached_property
+    def keyword_index(self):
+        from rank_bm25 import BM25Okapi
+        from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+
+        documents = [KEYWORD.findall(text.casefold()) for text in self.abstract_index[3]]
+        return (BM25Okapi(documents) if any(documents) else None), ENGLISH_STOP_WORDS
 
     @cached_property
     def reranker(self):
@@ -68,16 +82,34 @@ class PaperRetriever:
 
         return CrossEncoder(RERANKER_MODEL, revision=RERANKER_REVISION, max_length=512, device="cpu")
 
-    def abstract_candidates(self, question, fulltext_vector):
-        index, ids, prefix = self.abstract_index
+    def abstract_candidates(self, question, fulltext_vector, hybrid=False):
+        index, ids, prefix, _ = self.abstract_index
         if not ids:
-            return []
+            return [], [], []
         vector = fulltext_vector[None]
         if prefix != self.fulltext.cfg["query_prefix"]:
             vector = self.fulltext.model.encode([prefix + question], normalize_embeddings=True).astype("float32")
-        scores, rows = index.search(vector, min(self.k1, len(ids)))
-        return [ids[row] for score, row in zip(scores[0], rows[0])
-                if row >= 0 and score >= self.threshold]
+        depth = max(self.k1, HYBRID_DEPTH) if hybrid else self.k1
+        scores, rows = index.search(vector, min(depth, len(ids)))
+        dense = [ids[row] for score, row in zip(scores[0], rows[0])
+                 if row >= 0 and score >= self.threshold]
+        if not hybrid:
+            return dense, dense, []
+
+        import numpy as np
+        from researchpilot.fulltext import chunking
+
+        bm25, stop_words = self.keyword_index
+        terms = list(dict.fromkeys(
+            term for term in KEYWORD.findall(question.casefold()) if term not in stop_words
+        ))
+        keyword = []
+        if bm25 is not None and terms:
+            scores = bm25.get_scores(terms)
+            keyword = [ids[row] for row in np.argsort(-scores, kind="stable")[:depth]
+                       if scores[row] > 0]
+        fused = chunking.rrf(dense, keyword, k=60)
+        return fused[:self.k1], dense, keyword
 
     def fulltext_candidates(self, vector, excluded, limit):
         papers = {}
@@ -95,12 +127,15 @@ class PaperRetriever:
         return list(papers)
 
     def retrieve(self, question, mode, paper_id=None, compare=False):
-        if mode not in ("traditional", "adaptive"):
+        if mode not in PAPER_MODES:
             raise ValueError(f"Unknown comparison mode: {mode}")
         start = perf_counter()
         vector = self.fulltext.encode_query(question)
         query_finished = perf_counter()
-        initial = self.abstract_candidates(question, vector) if mode == "adaptive" and not paper_id else []
+        uses_abstracts = mode != "traditional"
+        initial, dense, keyword = self.abstract_candidates(
+            question, vector, hybrid=mode == "adaptive-hybrid"
+        ) if uses_abstracts and not paper_id else ([], [], [])
         abstract_finished = perf_counter()
         fallback = not paper_id and len(initial) < self.k1
         added = self.fulltext_candidates(vector, set(initial), self.k1 - len(initial)) if fallback else []
@@ -131,7 +166,8 @@ class PaperRetriever:
 
         trace = {
             "mode": mode, "k1": self.k1, "k2": self.k2,
-            "abstract_threshold": self.threshold if mode == "adaptive" else None,
+            "abstract_threshold": self.threshold if uses_abstracts else None,
+            "abstract_dense_candidates": dense, "abstract_keyword_candidates": keyword,
             "abstract_candidates": initial, "fulltext_candidates": added,
             "searched_fulltext_corpus": fallback,
             "candidates": candidates, "retained_papers": retained,

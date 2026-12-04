@@ -6,7 +6,7 @@ from urllib.error import URLError
 
 import streamlit as st
 
-from researchpilot.paper_retrieval import ABSTRACT_THRESHOLD, K1, K2, PaperRetriever
+from researchpilot.paper_retrieval import ABSTRACT_THRESHOLD, K1, K2, PAPER_MODES, PaperRetriever
 from researchpilot.rag import ROOT, CITATION, Generator, Retriever
 
 st.set_page_config(page_title="ResearchPilot")
@@ -29,10 +29,11 @@ with st.form("research"):
     modes = {
         "traditional": "Traditional RAG · full-text retrieval",
         "adaptive": "Adaptive RAG · abstract-first retrieval",
+        "adaptive-hybrid": "Adaptive Hybrid RAG · keyword and semantic search",
         "fulltext": "Baseline · cached full text and abstracts",
         "abstract": "Baseline · abstracts only",
     }
-    mode = st.selectbox("Retrieval mode", list(modes), index=2, format_func=modes.get)
+    mode = st.selectbox("Retrieval mode", list(modes), index=3, format_func=modes.get)
     compare = st.checkbox("Prioritize evidence from multiple papers")
     submitted = st.form_submit_button("Find evidence and answer")
 
@@ -42,7 +43,7 @@ if submitted and question.strip():
         with st.spinner("Retrieving papers and generating an answer…"):
             question_text = question.strip()
             selected_paper = paper_id.strip() or None
-            if mode in ("traditional", "adaptive"):
+            if mode in PAPER_MODES:
                 retriever = load_paper_retriever(
                     os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")),
                     int(os.getenv("RAG_K1", str(K1))), int(os.getenv("RAG_K2", str(K2))),
