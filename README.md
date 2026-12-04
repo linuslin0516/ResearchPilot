@@ -127,6 +127,8 @@ data/processed/*.json|csv            experiment results + labels (small files ar
 
 ### Fixed two-stage RAG demo
 
+[中文架构图、参数和验收步骤](docs/RAG_ARCHITECTURE.zh-CN.md)
+
 Restore the `data-v1` indexes above, install the repository requirements and
 `streamlit`, then start the Qwen profile using the local model serving guide.
 Run from the repository root:
