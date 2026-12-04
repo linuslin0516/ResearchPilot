@@ -124,3 +124,19 @@ scripts/09_router_labels.py          router labels from QASPER
 researchpilot/fulltext.py            on-demand full text store (used by the app / agent)
 data/processed/*.json|csv            experiment results + labels (small files are committed)
 ```
+
+### Fixed two-stage RAG demo
+
+Restore the `data-v1` indexes above, install the repository requirements and
+`streamlit`, then start the Qwen profile using the local model serving guide.
+Run from the repository root:
+
+```text
+python -m streamlit run rag_app.py --server.address 127.0.0.1
+```
+
+The demo defaults to the same machine's Qwen service. Set `LLM_BASE_URL`,
+`LLM_MODEL` and, if needed, `LLM_API_KEY` in the process environment.
+Pick abstract-only or cached-full-text mode, optionally enter an ACL Anthology
+ID, and click an answer citation to view the exact evidence supplied to Qwen.
+The full-text mode reads the existing index without downloading more papers.
