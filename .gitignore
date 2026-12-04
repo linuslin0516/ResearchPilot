@@ -2,6 +2,7 @@
 data/raw/
 data/vectordb/
 data/processed/*.jsonl
+data/processed/*.gz
 !data/processed/*.json
 !data/processed/*.csv
 

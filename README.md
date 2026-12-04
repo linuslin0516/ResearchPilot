@@ -9,7 +9,8 @@ Details, numbers and the reasoning behind every data decision are in **[DATA.md]
 
 | Part | Status |
 |---|---|
-| **Hierarchical full-text corpus: 10,679 most-cited AI papers, abstract + full text for every paper** | ✅ done (`papers_abstracts` + `papers_fulltext`) |
+| **Hierarchical full-text corpus: 10,679 most-cited AI papers, abstract + full text for every paper** | ✅ done: full-text vectors (`papers_fulltext`), abstract vectors (`papers_abstracts`), raw dataset (`papers.jsonl.gz`) |
+| Paper metadata on every chunk (title, authors, publication date, venue, tags, citations, Anthology link) + date / citation filters | ✅ done |
 | ACL Anthology metadata + abstracts (136,547 papers, abstract-only, broad search) | ✅ done |
 | QASPER + LitSearch downloaded | ✅ done |
 | Chunking strategy chosen by experiment | ✅ done (`section-192-hdremb`) |
@@ -29,9 +30,10 @@ pip install -r requirements.txt
 
 ```bash
 mkdir -p data/processed data/vectordb
-# data-v2: the hierarchical full-text corpus (~1.3 GB) -- this is the main app corpus
+# data-v2: the hierarchical full-text corpus (~1.4 GB) -- this is the main app corpus
 gh release download data-v2 -R linuslin0516/ResearchPilot -D data
 tar -xzf data/papers_abstracts.tar.gz -C data/vectordb && tar -xzf data/papers_fulltext.tar.gz -C data/vectordb && rm data/papers_*.tar.gz
+mv data/papers.jsonl.gz data/processed/        # the raw dataset: one JSON per paper, metadata + abstract + full text
 # data-v1: Anthology abstracts + QASPER/LitSearch eval indexes (~670 MB)
 gh release download data-v1 -R linuslin0516/ResearchPilot -D data
 tar -xzf data/vectordb.tar.gz -C data && rm data/vectordb.tar.gz
@@ -40,7 +42,7 @@ gunzip -c data/anthology_papers.jsonl.gz > data/processed/anthology_papers.jsonl
 
 RAM: `papers_fulltext` needs ~1.4 GB (vectors stored as float16), everything together ~3 GB.
 
-Raw data (QASPER JSON, LitSearch, arXiv sources) is only needed for evaluation or rebuilding: `python scripts/02_download_benchmarks.py`. Full rebuild order: `01` → `02` → `04 --only anthology_abstracts,litsearch_corpus,qasper_fulltext` → `10 candidates` / `10 fetch` → `12 citations` / `12 convert` → `04 --only papers_abstracts,papers_fulltext` → `09`.
+Raw data (QASPER JSON, LitSearch, arXiv sources) is only needed for evaluation or rebuilding: `python scripts/02_download_benchmarks.py`. Full rebuild order: `01` → `02` → `04 --only anthology_abstracts,litsearch_corpus,qasper_fulltext` → `10 candidates` / `10 fetch` → `12 citations` / `12 convert` → `04 --only papers_abstracts,papers_fulltext` → `13 --patch` → `14` → `09`.
 
 ## Using the vector DB
 
@@ -51,7 +53,13 @@ from researchpilot.hierarchical import HierarchicalIndex
 hx = HierarchicalIndex()
 hx.search_papers("hallucination in abstractive summarization", n=5)      # level 1: which papers
 hx.search("Which methods reduce hallucination in summarization?", n_papers=5, k=8)   # level 2: passages inside them
+
+# filter by publication date / citation count / venue, and optionally sort the top n by citations or date
+hx.search_papers("retrieval-augmented generation", n=10, min_year=2020, min_citations=100, sort_by="cited_by_count")
+hx.search("How is dependency parsing evaluated?", n_papers=5, k=8, venues=["ACL", "EMNLP"], max_year=2015)
 ```
+
+Every result row (papers and chunks) carries the paper's `title`, `authors`, `publication_date`, `year`, `venue_short`, `tags`, `cited_by_count` and `anthology_url`, so the generator can cite "Author et al. (year)" and the UI can link the paper.
 
 Shell: `python -m researchpilot.hierarchical "your question"`.
 
@@ -82,7 +90,17 @@ print(meta.iloc[ids[0]][["paper_id", "title", "year", "cited_by_count"]])
 | `qasper_fulltext` | 77,494 | chunks, `split` column = train/dev/test | QASPER eval |
 | `litsearch_corpus` | 64,183 | title + abstract | LitSearch eval |
 
-`papers_*` join on `paper_id`: an arXiv ID (e.g. `1706.03762`) or `s2:<corpusid>` for LitSearch papers. Metadata includes `cited_by_count`, `year`, `venue`, `source`.
+`papers_*` join on `paper_id`: an arXiv ID (e.g. `1706.03762`) or `s2:<corpusid>` for LitSearch papers.
+
+**The three parts of the corpus** (same 10,679 papers, same `paper_id`):
+
+| Part | Where | What |
+|---|---|---|
+| Full-text embeddings | `data/vectordb/papers_fulltext` | 739,151 chunk vectors; `meta.parquet` = chunk text + section + all paper metadata |
+| Abstract embeddings | `data/vectordb/papers_abstracts` | 10,679 vectors (title + abstract); `meta.parquet` = paper metadata + abstract |
+| Raw dataset | `data/processed/papers.jsonl.gz` (128 MB) | one JSON per paper: metadata, abstract, `full_text` sections/paragraphs, figure & table captions |
+
+Paper metadata: `title`, `authors` (99.9%), `publication_date` (99.9%, `YYYY-MM-DD`, or the year alone if no exact date is known), `year`, `venue`, `venue_short` (ACL / EMNLP / ICLR / NeurIPS …), `field` + `tags`, `cited_by_count` (+ `citation_source`: OpenAlex or Semantic Scholar), `anthology_id` / `anthology_url` (7,707 papers).
 
 ## Decisions that affect your part
 
@@ -123,6 +141,8 @@ scripts/09_router_labels.py          router labels from QASPER
 scripts/10_build_ai_corpus.py        top-cited AI papers (OpenAlex) -> arXiv LaTeX full text
 scripts/11_finalize_after_fetch.py   waits for 10, then builds the papers_* indexes
 scripts/12_litsearch_fulltext.py     top-cited LitSearch papers (S2 citations) -> cleaned S2ORC full text
+scripts/13_enrich_metadata.py        Anthology IDs, authors, dates, venues, tags -> copied onto every chunk
+scripts/14_export_papers.py          raw dataset export -> data/processed/papers.jsonl.gz
 researchpilot/hierarchical.py        two-level retrieval over papers_abstracts -> papers_fulltext
 researchpilot/fulltext.py            on-demand full text for Anthology papers
 data/processed/*.json|csv            experiment results, labels, citation counts (small files are committed)

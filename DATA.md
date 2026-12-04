@@ -114,6 +114,19 @@ Course requirement: at least 10,000 papers. For hierarchical retrieval every pap
 
 Index sizes: `papers_abstracts` 10,679 vectors (title + abstract; first paragraph for the 247 papers with no abstract). `papers_fulltext` **739,151 chunks** (~69 per paper), stored as float16 (1.14 GB). fp16 gave identical top-20 results to fp32 on 8 test queries.
 
+**Metadata** (`13_enrich_metadata.py`, written into both `meta.parquet` files without re-embedding, and into `papers.jsonl.gz` by `14_export_papers.py`):
+
+| Field | Coverage | From |
+|---|---|---|
+| `anthology_id`, `anthology_url` | 7,707 papers (7,411 LitSearch, 254 pilot, 42 top-cited) | Semantic Scholar `externalIds.ACL` (7,417); exact title + year match (36) |
+| `authors` | 99.9% | OpenAlex (top-cited), Anthology bib (pilot), Semantic Scholar (LitSearch: the S2ORC front matter with names was removed) |
+| `publication_date` | 99.9% exact day | Semantic Scholar; falls back to the year |
+| `cited_by_count` | 100% | OpenAlex for `ai_top_cited`, Semantic Scholar otherwise (`citation_source`); the two are not exactly comparable |
+| `venue_short`, `field`, `tags` | 100% | from the Anthology ID (e.g. `P19-…` → ACL, `2020.emnlp-…` → EMNLP) or the venue name; `field` = NLP / Machine Learning (ICLR) / OpenAlex subfield; `tags` adds the OpenAlex topic when known |
+
+210 S2ORC papers had an empty title; it is now filled from the Anthology / S2. Their abstract vectors were built without the title (not re-embedded).
+6,036 entries of the Anthology BibTeX have no URL, so `anthology_papers.jsonl` uses their bibkey as `anthology_id` (e.g. `cho-etal-2014-learning`); these are not valid links and are never used for `anthology_url`.
+
 **What happened along the way (worth a sentence in the report)**
 - OpenAlex without an API key allows only page-based paging (≤10,000 results per query), so we page in citation bands. Filtering on `type:article|preprint` silently dropped half the top papers (Transformer, GPT-3, YOLO are `conference-paper`).
 - `export.arxiv.org/src` truncates files at round MiB sizes, so we used `arxiv.org/src` with ≥3 s spacing.
