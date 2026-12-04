@@ -5,6 +5,8 @@ This repo currently holds the **data + vector DB** part (done). The rest of the 
 
 Details, numbers and the reasoning behind every data decision are in **[DATA.md](DATA.md)**.
 
+Local GPU model serving is available in **[deployment/local-llm](deployment/local-llm/README.md)**, including reproducible installation, Qwen/Llama/DeepSeek switching, an English API client, and the [complete deployment log](deployment/local-llm/DEPLOYMENT_LOG_2026-12-04.md). Model weights, credentials, and raw runtime logs are excluded from Git. RAG generator integration and clickable citations remain pending.
+
 ## Status
 
 | Part | Status |

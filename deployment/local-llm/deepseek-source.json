@@ -1,0 +1,16 @@
+{
+  "key": "deepseek",
+  "upstream": "deepseek-ai/DeepSeek-R1-Distill-Llama-8B",
+  "revision": "935d400c2ed1a29cc2a1045df25ec7998fb4dfe4",
+  "repo": "bartowski/DeepSeek-R1-Distill-Llama-8B-GGUF",
+  "file": {
+    "rfilename": "DeepSeek-R1-Distill-Llama-8B-Q4_K_M.gguf",
+    "blobId": "7b1ef03702174eb1b8e341237490d7a701130bfe",
+    "size": 4920736608,
+    "lfs": {
+      "sha256": "87bcba20b4846d8dadf753d3ff48f9285d131fc95e3e0e7e934d4f20bc896f5d",
+      "size": 4920736608,
+      "pointerSize": 135
+    }
+  }
+}

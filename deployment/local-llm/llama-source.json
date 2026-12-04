@@ -1,0 +1,16 @@
+{
+  "key": "llama",
+  "upstream": "meta-llama/Llama-3.1-8B-Instruct",
+  "revision": "bf5b95e96dac0462e2a09145ec66cae9a3f12067",
+  "repo": "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF",
+  "file": {
+    "rfilename": "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+    "blobId": "261351a656a263e334c6f0eef9c1742f2587042c",
+    "size": 4920739232,
+    "lfs": {
+      "sha256": "7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c",
+      "size": 4920739232,
+      "pointerSize": 135
+    }
+  }
+}

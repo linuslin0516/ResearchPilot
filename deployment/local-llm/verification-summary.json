@@ -1,0 +1,59 @@
+{
+  "description": "Historical functional smoke tests, not a fair model ranking; no raw prompt or response content included.",
+  "status_checked_at_utc": "2026-12-04T09:34:24.5113509Z",
+  "active_model_at_check": "researchpilot-qwen3-8b",
+  "health_at_check": {
+    "status": "ok"
+  },
+  "gpu_at_check": "NVIDIA GeForce RTX 3080, 610.47, 7513 MiB, 10240 MiB",
+  "tests": [
+    {
+      "source_record": "chat-deepseek-20261204T092454147497Z.json",
+      "model": "deepseek",
+      "elapsed_seconds": 3.302479399833828,
+      "final_tokens_retokenized": 15,
+      "reasoning_tokens_retokenized": 315,
+      "finish_reason": "stop"
+    },
+    {
+      "source_record": "chat-deepseek-20261204T092514793767Z.json",
+      "model": "deepseek",
+      "elapsed_seconds": 4.18539429991506,
+      "final_tokens_retokenized": 44,
+      "reasoning_tokens_retokenized": 381,
+      "finish_reason": "stop"
+    },
+    {
+      "source_record": "chat-llama-20261204T092147598009Z.json",
+      "model": "llama",
+      "elapsed_seconds": 0.23921180004253983,
+      "final_tokens_retokenized": 17,
+      "reasoning_tokens_retokenized": 0,
+      "finish_reason": "stop"
+    },
+    {
+      "source_record": "chat-llama-20261204T092321260926Z.json",
+      "model": "llama",
+      "elapsed_seconds": 0.09620740008540452,
+      "final_tokens_retokenized": 4,
+      "reasoning_tokens_retokenized": 0,
+      "finish_reason": "stop"
+    },
+    {
+      "source_record": "chat-qwen-20261204T092118120983Z.json",
+      "model": "qwen",
+      "elapsed_seconds": 0.3805764999706298,
+      "final_tokens_retokenized": 12,
+      "reasoning_tokens_retokenized": 0,
+      "finish_reason": "stop"
+    },
+    {
+      "source_record": "chat-qwen-20261204T092525341568Z.json",
+      "model": "qwen",
+      "elapsed_seconds": 0.17264980007894337,
+      "final_tokens_retokenized": 12,
+      "reasoning_tokens_retokenized": 0,
+      "finish_reason": "stop"
+    }
+  ]
+}

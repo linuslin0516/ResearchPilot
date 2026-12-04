@@ -1,0 +1,15 @@
+# Downloaded software, weights, local state and raw prompts/responses.
+bin/
+downloads/
+models/
+logs/
+server-process.json
+*.gguf
+*.safetensors
+*.zip
+*.part
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc

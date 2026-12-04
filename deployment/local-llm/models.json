@@ -1,0 +1,26 @@
+{
+  "qwen": {
+    "file": "Qwen3-8B-Q4_K_M.gguf",
+    "alias": "researchpilot-qwen3-8b",
+    "reasoning": "off",
+    "max_tokens": 1024,
+    "temperature": 0.7,
+    "top_p": 0.8
+  },
+  "llama": {
+    "file": "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+    "alias": "researchpilot-llama31-8b",
+    "reasoning": "off",
+    "max_tokens": 1024,
+    "temperature": 0.7,
+    "top_p": 0.9
+  },
+  "deepseek": {
+    "file": "DeepSeek-R1-Distill-Llama-8B-Q4_K_M.gguf",
+    "alias": "researchpilot-deepseek-r1-distill-llama-8b",
+    "reasoning": "on",
+    "max_tokens": 4096,
+    "temperature": 0.6,
+    "top_p": 0.95
+  }
+}
