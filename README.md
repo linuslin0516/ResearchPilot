@@ -150,3 +150,19 @@ papers with `BAAI/bge-reranker-base`, then select cited evidence from the retain
 papers. Use `RAG_INDEX_ROOT` to point both modes at the comparison corpus and
 `RAG_K1`, `RAG_K2`, and `RAG_ABSTRACT_THRESHOLD` to configure the run. See the
 architecture guides above for defaults and the evaluation protocol.
+
+### Run the three RAG workflows from the command line
+
+Start the same local Qwen server used by the web app, then run from the repository root:
+
+```text
+python scripts/traditional_rag.py "What limitations of ROUGE are discussed?"
+python scripts/traditional_rag.py "What limitations of ROUGE are discussed?" --baseline
+python scripts/adaptive_rag.py "What limitations of ROUGE are discussed?"
+```
+
+All three commands return JSON with the answer, cited passages, source URLs,
+evidence token count, and retrieval details. Use `--baseline abstract` for the
+abstract-only variant of the fixed baseline. Both scripts accept `--paper-id`,
+`--compare`, and `--index-root`. The two reranking workflows also accept `--k1`
+and `--k2`; the adaptive script accepts `--abstract-threshold`.

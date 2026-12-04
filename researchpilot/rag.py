@@ -149,3 +149,55 @@ def prioritize_distinct_papers(hits):
     return list(first_hits.values()) + [
         hit for hit in hits if hit is not first_hits[hit["anthology_id"]]
     ]
+
+
+def run_cli(mode, allow_baseline=False):
+    """Use the same retrievers and generator as the web app."""
+    import argparse
+    import sys
+    from time import perf_counter
+
+    from researchpilot.paper_retrieval import ABSTRACT_THRESHOLD, K1, K2, PaperRetriever
+
+    parser = argparse.ArgumentParser(description=f"Run ResearchPilot {mode} RAG and emit JSON.")
+    parser.add_argument("question", help="Question to answer from the indexed papers")
+    parser.add_argument("--paper-id", help="Restrict retrieval to a specific ACL Anthology ID")
+    parser.add_argument("--compare", action="store_true", help="Prioritize evidence from distinct papers")
+    parser.add_argument("--index-root", type=Path,
+                        default=os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")))
+    parser.add_argument("--k1", type=int, default=os.getenv("RAG_K1", str(K1)))
+    parser.add_argument("--k2", type=int, default=os.getenv("RAG_K2", str(K2)))
+    if mode == "adaptive":
+        parser.add_argument("--abstract-threshold", type=float,
+                            default=os.getenv("RAG_ABSTRACT_THRESHOLD", str(ABSTRACT_THRESHOLD)))
+    if allow_baseline:
+        parser.add_argument("--baseline", nargs="?", const="fulltext", choices=("fulltext", "abstract"),
+                            help="Run the fixed baseline (default: cached full text and abstracts)")
+    args = parser.parse_args()
+    question = args.question.strip()
+    if not question:
+        parser.error("question must contain text")
+    paper_id = (args.paper_id or "").strip() or None
+
+    try:
+        baseline = getattr(args, "baseline", None)
+        if baseline:
+            retriever = Retriever(args.index_root)
+            started = perf_counter()
+            candidates = retriever.retrieve(question, baseline, paper_id, args.compare)
+            trace = {"mode": f"baseline-{baseline}", "timing_seconds": {
+                "retrieval": perf_counter() - started,
+            }}
+        else:
+            retriever = PaperRetriever(args.index_root, args.k1, args.k2,
+                                       getattr(args, "abstract_threshold", ABSTRACT_THRESHOLD))
+            candidates, trace = retriever.retrieve(question, mode, paper_id, args.compare)
+        started = perf_counter()
+        result = Generator().answer(question, candidates)
+        trace["timing_seconds"]["generation_with_packing"] = perf_counter() - started
+    except (OSError, ValueError, RuntimeError, KeyError) as exc:
+        print(f"ResearchPilot: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps({**result, "retrieval": trace}, ensure_ascii=True, indent=2))
+    return 0
