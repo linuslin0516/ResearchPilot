@@ -1,11 +1,11 @@
 # ResearchPilot — Adaptive Agentic RAG over the ACL Anthology
 
 CS 6120 NLP final project (Yen-Wei Lin, Chen-Yen Wu, Zhenyu Wang).
-This repo currently holds the **data + vector DB** part (done). The rest of the system is listed under [Handoff](#handoff-whats-next) for the team to pick up.
+This repo contains the **data + vector DB** pipeline and a locally verified **fixed two-stage RAG demo**. The remaining agentic system work is listed under [Handoff](#handoff-whats-next).
 
 Details, numbers and the reasoning behind every data decision are in **[DATA.md](DATA.md)**.
 
-Local GPU model serving is available in **[deployment/local-llm](deployment/local-llm/README.md)**, including reproducible installation, Qwen/Llama/DeepSeek switching, an English API client, and the [complete deployment log](deployment/local-llm/DEPLOYMENT_LOG_2026-12-04.md). Model weights, credentials, and raw runtime logs are excluded from Git. RAG generator integration and clickable citations remain pending.
+Local GPU model serving is available in **[deployment/local-llm](deployment/local-llm/README.md)**, including reproducible installation, Qwen/Llama/DeepSeek switching, an English API client, and the [complete deployment log](deployment/local-llm/DEPLOYMENT_LOG_2026-12-04.md). Model weights, credentials, and raw runtime logs are excluded from Git. The fixed Qwen RAG demo and clickable evidence citations passed [basic live acceptance on the RTX 3080](docs/RAG_ACCEPTANCE_2026-12-04.md); formal answer-quality evaluation remains pending.
 
 ## Status
 
@@ -18,7 +18,8 @@ Local GPU model serving is available in **[deployment/local-llm](deployment/loca
 | On-demand full text (arXiv LaTeX → chunks → index) | ✅ done (`researchpilot/fulltext.py`) |
 | Router training labels from QASPER | ✅ done (`data/processed/router_labels.csv`) |
 | Dense retrieval baseline on LitSearch | ✅ R@5 0.507 / R@20 0.665 / nDCG@10 0.449 |
-| Hybrid retrieval + reranker, generator, router model, agent loop, eval harness, app | ⏳ next ([Handoff](#handoff-whats-next)) |
+| Fixed two-stage retrieval + local Qwen generator + clickable evidence UI | ✅ basic live acceptance; [results and limits](docs/RAG_ACCEPTANCE_2026-12-04.md) |
+| Hybrid retrieval + reranker, router model, agent loop, eval harness, production app | ⏳ next ([Handoff](#handoff-whats-next)) |
 
 ## Setup
 
@@ -89,7 +90,7 @@ Quick test from the shell: `python scripts/05_query.py anthology_abstracts "your
 ## Decisions that affect your part
 
 1. **Chunks are `section-192-hdremb`, not "~300 tokens with overlap" as the proposal says.** Consecutive paragraphs of one section are packed up to 192 tokens, figure/table captions are separate chunks, and there is no overlap. On QASPER it covers 0.63 of the gold evidence vs 0.41 for 300-ish-token fixed windows (same context budget). **Update the report text.**
-2. Chunk header `"{title} | {section}"` is embedded but **should not be sent to the LLM**. Send `meta.text` only, and cite with `chunk_id` / `section`.
+2. Keep evidence body text equal to `meta.text`. The fixed demo wraps it with an evidence ID, title and section for source identification; these wrappers also count toward its token budget. The UI displays the original body separately from the title and section. Stable `chunk_id` provenance is a follow-up beyond the demo's per-answer IDs.
 3. **Only ~26% of Anthology papers have arXiv LaTeX.** For the rest, the agent answers from the abstract. This is a reportable number (proposal promised it).
 4. **LitSearch must be evaluated on `litsearch_corpus`**, not on the Anthology index (its gold IDs are Semantic Scholar corpus IDs).
 5. Inside a single paper, BM25 / hybrid did **not** beat dense retrieval. Hybrid is still worth testing across papers (LitSearch).

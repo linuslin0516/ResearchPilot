@@ -2,7 +2,7 @@
 
 Reproducible Windows x64 deployment for Qwen3-8B, Llama-3.1-8B-Instruct, and DeepSeek-R1-Distill-Llama-8B on an RTX 3080 10 GB. One model runs at a time using llama.cpp b12977 with CUDA 12.4 runtime DLLs. The tested context is 8192 tokens, with a single generation slot.
 
-This directory contains deployment scripts, model manifests, an English API client, and the complete deployment history. It does **not** implement the ResearchPilot RAG adapter, retrieval-to-generation pipeline, or clickable citation UI. Existing retrieval code remains in [researchpilot/fulltext.py](../../researchpilot/fulltext.py).
+This directory contains deployment scripts, model manifests, an English API client, and the complete deployment history. The repository-level [RAG adapter](../../researchpilot/rag.py) and [Streamlit UI](../../rag_app.py) now use this service. See the [live RAG acceptance report](../../docs/RAG_ACCEPTANCE_2026-12-04.md) for results, startup commands and limitations. The deployment log below is a historical record; its earlier pending items are not the current RAG status.
 
 ## Prerequisites
 
