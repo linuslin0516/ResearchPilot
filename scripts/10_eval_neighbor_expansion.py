@@ -10,7 +10,7 @@ from sentence_transformers import SentenceTransformer
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = runpy.run_path(str(Path(__file__).with_name("03_chunking_experiment.py")))
-BUDGET = 1024
+DEFAULT_BUDGET = 1024
 MODEL = "BAAI/bge-base-en-v1.5"
 METHODS = ("paragraph", "section-192-hdremb", "paragraph-plus-neighbors")
 
@@ -31,11 +31,11 @@ def ranked_order(order, units, expand):
                 yield candidate
 
 
-def take_budget(order, lengths):
+def take_budget(order, lengths, budget):
     selected = []
     used = 0
     for index in order:
-        if used + lengths[index] <= BUDGET:
+        if used + lengths[index] <= budget:
             selected.append(index)
             used += lengths[index]
     return selected, used
@@ -54,7 +54,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=("dev", "test"), default="test")
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--budget", type=int, default=DEFAULT_BUDGET)
     args = parser.parse_args()
+    if args.budget <= 0:
+        parser.error("--budget must be positive")
 
     path = ROOT / f"data/raw/qasper/qasper-{args.split}-v0.3.json"
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -93,7 +96,7 @@ def main():
                 order = np.argsort(-(vectors @ query_vec), kind="stable")
                 for method in methods:
                     expand = method == "paragraph-plus-neighbors"
-                    selected, used = take_budget(ranked_order(order, units, expand), lengths)
+                    selected, used = take_budget(ranked_order(order, units, expand), lengths, args.budget)
                     cov, full = BASE["coverage"]([chunks[i]["spans"] for i in selected], spans)
                     scores[method]["overall"].append((cov, full, used))
                     if multi_paragraph:
@@ -106,12 +109,13 @@ def main():
         "dataset": "QASPER v0.3",
         "split": args.split,
         "model": MODEL,
-        "context_budget_tokens": BUDGET,
+        "context_budget_tokens": args.budget,
         "papers_evaluated": papers_evaluated,
         "methods": {method: {group: summarize(rows) for group, rows in groups.items()}
                     for method, groups in scores.items()},
     }
-    output = ROOT / f"data/processed/qasper_neighbor_expansion_{args.split}.json"
+    suffix = "" if args.budget == DEFAULT_BUDGET else f"_{args.budget}"
+    output = ROOT / f"data/processed/qasper_neighbor_expansion_{args.split}{suffix}.json"
     output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2), flush=True)
 
