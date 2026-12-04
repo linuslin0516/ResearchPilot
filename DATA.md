@@ -101,7 +101,27 @@ Other columns: `needs_fulltext` (87.1% True: evidence is not in the abstract), `
 - `direct` is only 2.8%, so classes are very imbalanced (as the proposal anticipated). Use class weights and per-class metrics, or merge `direct` into `single`.
 - Annotators agree on the route for only 60.1% of multi-annotator questions, which caps how well any router can score.
 
-## 6. Open items
+## 6. Hierarchical full-text corpus: 10,679 most-cited AI papers
+
+Course requirement: at least 10,000 papers. For hierarchical retrieval every paper also needs full text, so a paper found at level 1 can always be opened at level 2. Selection is by **citation count**, and the domain is **AI only**.
+
+| Source | Papers | How selected | Full text from |
+|---|---|---|---|
+| `ai_top_cited` (`10_build_ai_corpus.py`) | 787 | OpenAlex works in subfields *Artificial Intelligence* (1702) + *Computer Vision & Pattern Recognition* (1707) with an arXiv version, sorted by `cited_by_count` (129,949 … ~3,000) | arXiv LaTeX (same converter as §1) |
+| `acl_pilot` | 254 | the Anthology arXiv pilot | arXiv LaTeX |
+| `litsearch_s2orc` (`12_litsearch_fulltext.py`) | 9,638 | LitSearch corpus (ACL Anthology + ICLR), sorted by Semantic Scholar citation count (176,652 … 72) | S2ORC/GROBID text shipped with LitSearch |
+| **Total (deduplicated by title, LaTeX preferred)** | **10,679** | median 162 citations, 1966–2026 | |
+
+Index sizes: `papers_abstracts` 10,679 vectors (title + abstract; first paragraph for the 247 papers with no abstract). `papers_fulltext` **739,151 chunks** (~69 per paper), stored as float16 (1.14 GB). fp16 gave identical top-20 results to fp32 on 8 test queries.
+
+**What happened along the way (worth a sentence in the report)**
+- OpenAlex without an API key allows only page-based paging (≤10,000 results per query), so we page in citation bands. Filtering on `type:article|preprint` silently dropped half the top papers (Transformer, GPT-3, YOLO are `conference-paper`).
+- `export.arxiv.org/src` truncates files at round MiB sizes, so we used `arxiv.org/src` with ≥3 s spacing.
+- **arXiv returned HTTP 403 after ~800 papers.** We stopped and did not work around it. The rest of the corpus comes from LitSearch's S2ORC full text, which was already downloaded.
+- S2ORC text cleaning: author/affiliation front matter is removed (no names or e-mails in chunks; 0/400 audited papers kept an e-mail). Captions are pulled out before cutting the bibliography (GROBID puts captions after references). Reference runs are removed wherever they appear. Residual reference-like paragraphs: 0.23% (400-paper audit). 93% of papers parse into ≥3 sections and ≥1,000 words.
+- arXiv-sourced success rate: 96% of downloads converted (the rest are PDF-only, e.g. *Adam*, which we then got via S2ORC).
+
+## 7. Open items
 - Hand audit of 50 converted papers (proposal commitment). The pilot list is in `data/processed/arxiv_conversion_report.csv`.
 - Add BM25 + cross-encoder reranker and re-measure on LitSearch.
 - `data/` is about 6 GB (mostly `litsearch/corpus_clean.jsonl` full papers and the extracted arXiv tarballs). It is not in git. The prebuilt `data/vectordb/` + `anthology_papers.jsonl` are in the GitHub release `data-v1` (see README → Setup).
