@@ -2,6 +2,7 @@
 data/raw/
 data/vectordb/
 data/processed/*.jsonl
+data/processed/*.gz
 !data/processed/*.json
 !data/processed/*.csv
 
@@ -10,3 +11,5 @@ __pycache__/
 .venv/
 .env
 .ipynb_checkpoints/
+data/processed/*.log
+data/processed/*.err

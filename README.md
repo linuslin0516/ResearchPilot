@@ -1,4 +1,4 @@
-# ResearchPilot — Adaptive Agentic RAG over the ACL Anthology
+# ResearchPilot — Adaptive Agentic RAG over AI Research Papers
 
 CS 6120 NLP final project (Yen-Wei Lin, Chen-Yen Wu, Zhenyu Wang).
 This repo contains the **data + vector DB** pipeline and a locally verified **fixed two-stage RAG demo**. The remaining agentic system work is listed under [Handoff](#handoff-whats-next).
@@ -11,11 +11,12 @@ Local GPU model serving is available in **[deployment/local-llm](deployment/loca
 
 | Part | Status |
 |---|---|
-| ACL Anthology metadata + abstracts (136,547 papers) | ✅ done |
+| **Hierarchical full-text corpus: 10,679 most-cited AI papers, abstract + full text for every paper** | ✅ done: full-text vectors (`papers_fulltext`), abstract vectors (`papers_abstracts`), raw dataset (`papers.jsonl.gz`) |
+| Paper metadata on every chunk (title, authors, publication date, venue, tags, citations, Anthology link) + date / citation filters | ✅ done |
+| ACL Anthology metadata + abstracts (136,547 papers, abstract-only, broad search) | ✅ done |
 | QASPER + LitSearch downloaded | ✅ done |
 | Chunking strategy chosen by experiment | ✅ done (`section-192-hdremb`) |
-| Vector DB: 4 FAISS indexes | ✅ done |
-| On-demand full text (arXiv LaTeX → chunks → index) | ✅ done (`researchpilot/fulltext.py`) |
+| On-demand full text for any Anthology paper (arXiv LaTeX) | ✅ done (`researchpilot/fulltext.py`) |
 | Router training labels from QASPER | ✅ done (`data/processed/router_labels.csv`) |
 | Dense retrieval baseline on LitSearch | ✅ R@5 0.507 / R@20 0.665 / nDCG@10 0.449 |
 | Fixed two-stage retrieval + local Qwen generator + clickable evidence UI | ✅ basic live acceptance; [results and limits](docs/RAG_ACCEPTANCE_2026-12-04.md) |
@@ -28,30 +29,44 @@ pip install torch --index-url https://download.pytorch.org/whl/cu128   # or the 
 pip install -r requirements.txt
 ```
 
-`data/` (~6 GB) is **not in git**. The prebuilt vector DB is attached to the [`data-v1` release](https://github.com/linuslin0516/ResearchPilot/releases/tag/data-v1). **Use this** (~670 MB download):
+`data/` is **not in git**. The prebuilt indexes are attached to two GitHub releases:
 
 ```bash
-mkdir -p data/processed
+mkdir -p data/processed data/vectordb
+# data-v2: the hierarchical full-text corpus (~1.4 GB) -- this is the main app corpus
+gh release download data-v2 -R linuslin0516/ResearchPilot -D data
+tar -xzf data/papers_abstracts.tar.gz -C data/vectordb && tar -xzf data/papers_fulltext.tar.gz -C data/vectordb && rm data/papers_*.tar.gz
+mv data/papers.jsonl.gz data/processed/        # the raw dataset: one JSON per paper, metadata + abstract + full text
+# data-v1: Anthology abstracts + QASPER/LitSearch eval indexes (~670 MB)
 gh release download data-v1 -R linuslin0516/ResearchPilot -D data
 tar -xzf data/vectordb.tar.gz -C data && rm data/vectordb.tar.gz
 gunzip -c data/anthology_papers.jsonl.gz > data/processed/anthology_papers.jsonl && rm data/anthology_papers.jsonl.gz
 ```
 
-You only need the raw data (QASPER JSON, LitSearch, arXiv sources) for evaluation or for rebuilding. Get it with `02_download_benchmarks.py`. To rebuild everything from scratch:
+RAM: `papers_fulltext` needs ~1.4 GB (vectors stored as float16), everything together ~3 GB.
 
-```bash
-mkdir -p data/raw data/processed
-curl -L -o data/raw/anthology+abstracts.bib.gz https://aclanthology.org/anthology+abstracts.bib.gz   # 47 MB
-python scripts/01_parse_anthology.py
-python scripts/02_download_benchmarks.py      # QASPER + LitSearch
-python scripts/04_build_vectordb.py --only anthology_abstracts,litsearch_corpus,qasper_fulltext   # ~15 min on a 16 GB GPU
-python scripts/06_fetch_arxiv_source.py -n 1000   # optional pilot (~15 min, arXiv rate limit)
-python scripts/07_latex_to_json.py
-python scripts/04_build_vectordb.py --only arxiv_fulltext
-python scripts/09_router_labels.py
-```
+Raw data (QASPER JSON, LitSearch, arXiv sources) is only needed for evaluation or rebuilding: `python scripts/02_download_benchmarks.py`. Full rebuild order: `01` → `02` → `04 --only anthology_abstracts,litsearch_corpus,qasper_fulltext` → `10 candidates` / `10 fetch` → `12 citations` / `12 convert` → `04 --only papers_abstracts,papers_fulltext` → `13 --patch` → `14` → `09`.
 
 ## Using the vector DB
+
+### Hierarchical retrieval (main corpus)
+
+```python
+from researchpilot.hierarchical import HierarchicalIndex
+hx = HierarchicalIndex()
+hx.search_papers("hallucination in abstractive summarization", n=5)      # level 1: which papers
+hx.search("Which methods reduce hallucination in summarization?", n_papers=5, k=8)   # level 2: passages inside them
+
+# filter by publication date / citation count / venue, and optionally sort the top n by citations or date
+hx.search_papers("retrieval-augmented generation", n=10, min_year=2020, min_citations=100, sort_by="cited_by_count")
+hx.search("How is dependency parsing evaluated?", n_papers=5, k=8, venues=["ACL", "EMNLP"], max_year=2015)
+```
+
+Every result row (papers and chunks) carries the paper's `title`, `authors`, `publication_date`, `year`, `venue_short`, `tags`, `cited_by_count` and `anthology_url`, so the generator can cite "Author et al. (year)" and the UI can link the paper.
+
+Shell: `python -m researchpilot.hierarchical "your question"`.
+
+### Any single index
 
 Every index is `data/vectordb/<name>/{index.faiss, meta.parquet, config.json}`; row *i* of `meta.parquet` is vector *i*.
 
@@ -59,42 +74,46 @@ Every index is `data/vectordb/<name>/{index.faiss, meta.parquet, config.json}`; 
 import json, faiss, pandas as pd
 from sentence_transformers import SentenceTransformer
 
-d = "data/vectordb/anthology_abstracts"
+d = "data/vectordb/papers_abstracts"
 cfg = json.load(open(f"{d}/config.json"))
 index, meta = faiss.read_index(f"{d}/index.faiss"), pd.read_parquet(f"{d}/meta.parquet")
 model = SentenceTransformer(cfg["model"])                     # BAAI/bge-base-en-v1.5
-q = model.encode([cfg["query_prefix"] + "faithfulness metrics for long-document summarization"],
+q = model.encode([cfg["query_prefix"] + "contrastive image-text pretraining"],
                  normalize_embeddings=True)                   # the query prefix is REQUIRED for BGE
 scores, ids = index.search(q, 20)
-print(meta.iloc[ids[0]][["anthology_id", "title", "year"]])
+print(meta.iloc[ids[0]][["paper_id", "title", "year", "cited_by_count"]])
 ```
 
 | Index | Vectors | Unit | Used for |
 |---|---|---|---|
-| `anthology_abstracts` | 136,547 | title + abstract (title only for 38% old papers) | App, level 1 |
-| `arxiv_fulltext` | 13,232+ (grows on demand) | chunks | App, level 2 (full text) |
+| **`papers_abstracts`** | 10,679 | title + abstract, one per paper | **App, level 1** |
+| **`papers_fulltext`** | 739,151 | section-192 chunks of the same 10,679 papers (fp16) | **App, level 2** |
+| `anthology_abstracts` | 136,547 | title + abstract (title only for 38% old papers) | broad Anthology search (no full text for most) |
+| `arxiv_fulltext` | 13,232+ (grows on demand) | chunks | on-demand full text for Anthology papers |
 | `qasper_fulltext` | 77,494 | chunks, `split` column = train/dev/test | QASPER eval |
 | `litsearch_corpus` | 64,183 | title + abstract | LitSearch eval |
 
-Full text for one paper, fetched only when needed:
+`papers_*` join on `paper_id`: an arXiv ID (e.g. `1706.03762`) or `s2:<corpusid>` for LitSearch papers.
 
-```python
-from researchpilot.fulltext import FullTextStore
-store = FullTextStore()
-if store.ensure("2020.acl-main.703") == "ok":
-    hits = store.search("Which pre-training objectives are compared?", anthology_ids=["2020.acl-main.703"], k=5)
-```
+**The three parts of the corpus** (same 10,679 papers, same `paper_id`):
 
-Quick test from the shell: `python scripts/05_query.py anthology_abstracts "your question"`.
+| Part | Where | What |
+|---|---|---|
+| Full-text embeddings | `data/vectordb/papers_fulltext` | 739,151 chunk vectors; `meta.parquet` = chunk text + section + all paper metadata |
+| Abstract embeddings | `data/vectordb/papers_abstracts` | 10,679 vectors (title + abstract); `meta.parquet` = paper metadata + abstract |
+| Raw dataset | `data/processed/papers.jsonl.gz` (128 MB) | one JSON per paper: metadata, abstract, `full_text` sections/paragraphs, figure & table captions |
+
+Paper metadata: `title`, `authors` (99.9%), `publication_date` (99.9%, `YYYY-MM-DD`, or the year alone if no exact date is known), `year`, `venue`, `venue_short` (ACL / EMNLP / ICLR / NeurIPS …), `field` + `tags`, `cited_by_count` (+ `citation_source`: OpenAlex or Semantic Scholar), `anthology_id` / `anthology_url` (7,707 papers).
 
 ## Decisions that affect your part
 
-1. **Chunks are `section-192-hdremb`, not "~300 tokens with overlap" as the proposal says.** Consecutive paragraphs of one section are packed up to 192 tokens, figure/table captions are separate chunks, and there is no overlap. On QASPER it covers 0.63 of the gold evidence vs 0.41 for 300-ish-token fixed windows (same context budget). **Update the report text.**
-2. Keep evidence body text equal to `meta.text`. The fixed demo wraps it with an evidence ID, title and section for source identification; these wrappers also count toward its token budget. The UI displays the original body separately from the title and section. Stable `chunk_id` provenance is a follow-up beyond the demo's per-answer IDs.
-3. **Only ~26% of Anthology papers have arXiv LaTeX.** For the rest, the agent answers from the abstract. This is a reportable number (proposal promised it).
-4. **LitSearch must be evaluated on `litsearch_corpus`**, not on the Anthology index (its gold IDs are Semantic Scholar corpus IDs).
-5. Inside a single paper, BM25 / hybrid did **not** beat dense retrieval. Hybrid is still worth testing across papers (LitSearch).
-6. QASPER multi-paragraph share is **35%** by our count, not the 55.5% in the proposal. Check it before citing.
+1. **The data-v2 corpus covers 10,679 papers** with abstract and full-text indexes joined by `paper_id`. See DATA.md §6.
+2. **Chunks use `section-192-hdremb`.** Consecutive paragraphs stay within a section, figure and table captions are separate chunks, and long paragraphs are windowed. The QASPER study recorded 0.63 gold-evidence coverage versus 0.41 for fixed windows at the same context budget.
+3. Keep the evidence body equal to `meta.text`. Titles, sections and per-answer citation IDs can be formatted separately and count toward the prompt budget. Preserve the stable `chunk_id` for provenance.
+4. The legacy ACL Anthology cache has partial arXiv coverage. Avoid bulk arXiv downloads. The data-v2 corpus already provides full text for its scoped papers.
+5. **Evaluate official LitSearch on `litsearch_corpus`.** The data-v2 application corpus includes 9,638 papers from LitSearch S2ORC, and the official benchmark uses Semantic Scholar IDs.
+6. Dense retrieval remains the existing within-paper baseline. Compare hybrid recall and reranking on the fixed corpus under a shared evaluation setup.
+7. QASPER multi-paragraph share is **35%** under the recorded labeling rule. Check the source and definition before citing it.
 
 ## Handoff: what's next
 
@@ -104,11 +123,11 @@ Pick an item, put your name on it, open a branch / PR.
 |---|---|---|---|
 | 1 | **Hybrid retrieval**: BM25 + dense, RRF fusion, cross-encoder reranker (e.g. `BAAI/bge-reranker-base`) | all indexes; `scripts/08_eval_litsearch.py` as eval template | Report R@5/R@20/nDCG@10 on LitSearch vs the dense baseline above. Also break down by publication year (proposal) |
 | 2 | **Generator**: 7–8B instruct model (Qwen / Llama) on vLLM, NEU Explorer HPC | chunk `text` + `chunk_id` for citations | Prompt must force a citation per claim and allow "unanswerable" |
-| 3 | **Router**: TF-IDF + logistic regression vs a prompted LLM | `data/processed/router_labels.csv` (train/dev/test) | Very imbalanced (`direct` 2.8%): class weights, per-class F1. Use `needs_fulltext` to decide abstract vs full text |
-| 4 | **Multi-hop loop**: decompose → retrieve per sub-question → check coverage → re-query (max 3 rounds) | `FullTextStore`, indexes | Log LLM calls + latency per query (proposal metric) |
+| 3 | **Router**: TF-IDF + logistic regression vs a prompted LLM | `data/processed/router_labels.csv` (train/dev/test) | Very imbalanced (`direct` 2.8%): class weights, per-class F1. `needs_fulltext` → level 1 vs level 2 |
+| 4 | **Multi-hop loop**: decompose → retrieve per sub-question → check coverage → re-query (max 3 rounds) | `HierarchicalIndex` | Log LLM calls + latency per query (proposal metric) |
 | 5 | **Evaluation harness**: the 4 systems (LLM only / BM25 RAG / hybrid+rerank / hybrid+router) | QASPER official evaluator in `data/raw/qasper/` (from the test tarball); LitSearch script | Answer F1, evidence F1, unanswerable detection, citation precision (LLM judge + 100 hand-checked) |
-| 6 | **App**: FastAPI + web UI with clickable citations, Cloud Run (min instances 0) | `FullTextStore`, indexes | Budget alerts at $10/$25/$40; keep the LLM on HPC |
-| 7 | **Report items from the data part** | `data/processed/arxiv_conversion_report.csv` | Hand-audit 50 converted papers; update chunking paragraph; cite numbers from DATA.md |
+| 6 | **App**: FastAPI + web UI with clickable citations, Cloud Run (min instances 0) | `HierarchicalIndex` | ~3 GB RAM for indexes: size the Cloud Run instance, or serve retrieval from HPC. Budget alerts at $10/$25/$40 |
+| 7 | **Report items from the data part** | DATA.md, `data/processed/*` | Hand-audit 50 converted papers (LaTeX and S2ORC); update chunking paragraph; describe corpus selection (§6) |
 
 ## Repo layout
 
@@ -116,14 +135,20 @@ Pick an item, put your name on it, open a branch / PR.
 scripts/01_parse_anthology.py        Anthology BibTeX -> data/processed/anthology_papers.jsonl
 scripts/02_download_benchmarks.py    QASPER v0.3, LitSearch
 scripts/03_chunking_experiment.py    chunkers + the chunking study (also imported as a library)
-scripts/04_build_vectordb.py         builds the 4 FAISS indexes
+scripts/04_build_vectordb.py         builds all FAISS indexes
 scripts/05_query.py                  CLI smoke test for any index
 scripts/06_fetch_arxiv_source.py     Anthology -> arXiv ID -> LaTeX source (pilot)
 scripts/07_latex_to_json.py          LaTeX -> QASPER-style JSON (sections, paragraphs, captions)
 scripts/08_eval_litsearch.py         dense baseline on LitSearch
 scripts/09_router_labels.py          router labels from QASPER
-researchpilot/fulltext.py            on-demand full text store (used by the app / agent)
-data/processed/*.json|csv            experiment results + labels (small files are committed)
+scripts/10_build_ai_corpus.py        top-cited AI papers (OpenAlex) -> arXiv LaTeX full text
+scripts/11_finalize_after_fetch.py   waits for 10, then builds the papers_* indexes
+scripts/12_litsearch_fulltext.py     top-cited LitSearch papers (S2 citations) -> cleaned S2ORC full text
+scripts/13_enrich_metadata.py        Anthology IDs, authors, dates, venues, tags -> copied onto every chunk
+scripts/14_export_papers.py          raw dataset export -> data/processed/papers.jsonl.gz
+researchpilot/hierarchical.py        two-level retrieval over papers_abstracts -> papers_fulltext
+researchpilot/fulltext.py            on-demand full text for Anthology papers
+data/processed/*.json|csv            experiment results, labels, citation counts (small files are committed)
 ```
 
 ### Fixed two-stage RAG demo
