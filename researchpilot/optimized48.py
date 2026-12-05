@@ -15,10 +15,9 @@ def terms(text):
 
 def requirements(question, entities):
     """Keep literal question fragments; do not invent answers or expected values."""
-    names = " ".join(e['mention'] for e in entities)
     pieces = re.split(r"[;?,，；？]|\band\b|\bversus\b", question, flags=re.I)
-    useful = [p.strip(' .:') for p in pieces if len(terms(p)) >= 2]
-    queries = list(dict.fromkeys((names + " " + p).strip() for p in useful))[:6]
+    useful = [p.strip(' .:') for p in pieces if len(terms(p)) >= 1]
+    queries = list(dict.fromkeys(useful))[:6]
     return queries or [question]
 
 class FocusedRecall:
@@ -113,7 +112,11 @@ class FocusedRecall:
             routes.append({'route':route,'slot':slot,'chunk_ids':[h['chunk_id'] for h in hits]})
             return keys
         add(base, None, 'original_hybrid')
-        for i,q in enumerate(slots):
+        method_names = " ".join(dict.fromkeys(w for w in TOKEN.findall(question)
+                            if sum(c.isupper() for c in w) >= 2 or
+                            (any(c.isupper() for c in w) and any(c.isdigit() for c in w))))
+        for i,part in enumerate(slots):
+            q = (method_names + " " + part).strip()
             v = r.fulltext.encode_query(q)
             dense = r.fulltext.search_vector(v, scope, 12) if scope else []
             add(dense,i,'scoped_dense')

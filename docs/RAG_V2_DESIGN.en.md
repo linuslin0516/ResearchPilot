@@ -91,3 +91,5 @@ V2 returns packed_sources, chunk/source hashes, exact chunk-relative offsets, so
 Run `python -m unittest discover -s tests -v` for offline contracts. `scripts/check_rag_v2.py --index-root PATH --output PATH` runs small read-only live acceptance, not an accuracy benchmark. See [acceptance record](RAG_V2_ACCEPTANCE_2026-12-05.md).
 
 The existing 50 questions are development/regression data. A quality claim needs a held-out set, frozen data/model/settings, paired execution order and ablations separating recall, passage selection and answer checks. Measure correctness, completeness, fully correct rate, evidence precision/recall, extra errors and latency/cost. Runtime Qwen self-review is not the evaluation gold standard.
+
+Preserve single-content-word requirements such as “which GPUs” and “target”. Use literal fragments in the answer checklist; prepend method names only to retrieval queries. A regression test covers short requirements.

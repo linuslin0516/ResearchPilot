@@ -53,6 +53,13 @@ class FixturePipeline(AdaptivePipeline):
 
 
 class Contracts(unittest.TestCase):
+    def test_short_requirements_are_not_dropped(self):
+        from researchpilot.optimized48 import requirements
+        parts=requirements('How many training pairs, which GPUs, and what is the target?', [])
+        self.assertIn('which GPUs',parts)
+        self.assertIn('what is the target',parts)
+        self.assertEqual(requirements('Describe BYOL.', [{'mention':'BYOL'}]),['Describe BYOL'])
+
     def test_focused_recall_alias_dedup_and_scope(self):
         import pandas as pd
         from researchpilot.optimized48 import FocusedRecall
