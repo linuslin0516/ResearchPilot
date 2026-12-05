@@ -4,6 +4,8 @@
 
 The first release runs two-stage vector retrieval on the RTX 3080 host. It finds papers in ACL Anthology, then retrieves passages from the existing full-text index. A self-hosted Qwen model answers from the selected evidence. Users can click a citation to see the exact text supplied to the model.
 
+> The 10,679-paper data-v2 192 corpus is supported by all three comparison modes. Select **data-v2** in the app or pass `--dataset data-v2` to the scripts. See the [data-v2 setup](../README.md#select-the-data-v2-corpus). The original baseline remains on data-v1.
+
 ## Target architecture for the 10,000-paper comparison
 
 All three pipelines use a fixed corpus of approximately 10,000 papers with full text. The abstract index stores one vector per available abstract. The full-text index stores one vector per passage. Both use the same `paper_id`. Before evaluation, freeze the data snapshot and record the number of full-text papers, abstract coverage, and passage count. The current demo uses the broader 136,547-entry paper index. The controlled experiment restricts abstract retrieval to the 10,000-paper corpus.

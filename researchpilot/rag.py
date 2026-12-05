@@ -142,12 +142,12 @@ class Retriever:
         ]
 
 
-def prioritize_distinct_papers(hits):
+def prioritize_distinct_papers(hits, paper_key="anthology_id"):
     first_hits = {}
     for hit in hits:
-        first_hits.setdefault(hit["anthology_id"], hit)
+        first_hits.setdefault(hit[paper_key], hit)
     return list(first_hits.values()) + [
-        hit for hit in hits if hit is not first_hits[hit["anthology_id"]]
+        hit for hit in hits if hit is not first_hits[hit[paper_key]]
     ]
 
 
@@ -157,7 +157,7 @@ def run_cli(mode, allow_baseline=False):
     import sys
     from time import perf_counter
 
-    from researchpilot.paper_retrieval import ABSTRACT_THRESHOLD, K1, K2, PaperRetriever
+    from researchpilot.paper_retrieval import ABSTRACT_THRESHOLD, DATASETS, K1, K2, PaperRetriever
 
     parser = argparse.ArgumentParser(description=f"Run ResearchPilot {mode} RAG and emit JSON.")
     parser.add_argument("question", help="Question to answer from the indexed papers")
@@ -165,6 +165,7 @@ def run_cli(mode, allow_baseline=False):
     parser.add_argument("--compare", action="store_true", help="Prioritize evidence from distinct papers")
     parser.add_argument("--index-root", type=Path,
                         default=os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")))
+    parser.add_argument("--dataset", choices=DATASETS, default=os.getenv("RAG_DATASET", "data-v1"))
     parser.add_argument("--k1", type=int, default=os.getenv("RAG_K1", str(K1)))
     parser.add_argument("--k2", type=int, default=os.getenv("RAG_K2", str(K2)))
     if mode in ("adaptive", "adaptive-hybrid"):
@@ -182,6 +183,8 @@ def run_cli(mode, allow_baseline=False):
     try:
         baseline = getattr(args, "baseline", None)
         if baseline:
+            if args.dataset != "data-v1":
+                parser.error("the original baseline uses data-v1")
             retriever = Retriever(args.index_root)
             started = perf_counter()
             candidates = retriever.retrieve(question, baseline, paper_id, args.compare)
@@ -190,7 +193,7 @@ def run_cli(mode, allow_baseline=False):
             }}
         else:
             retriever = PaperRetriever(args.index_root, args.k1, args.k2,
-                                       getattr(args, "abstract_threshold", ABSTRACT_THRESHOLD))
+                                       getattr(args, "abstract_threshold", ABSTRACT_THRESHOLD), dataset=args.dataset)
             candidates, trace = retriever.retrieve(question, mode, paper_id, args.compare)
         started = perf_counter()
         result = Generator().answer(question, candidates)

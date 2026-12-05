@@ -176,6 +176,25 @@ papers. Use `RAG_INDEX_ROOT` to point both modes at the comparison corpus and
 `RAG_K1`, `RAG_K2`, and `RAG_ABSTRACT_THRESHOLD` to configure the run. See the
 architecture guides above for defaults and the evaluation protocol.
 
+### Select the data-v2 corpus
+
+Traditional, Adaptive, and Adaptive Hybrid can use the **data-v2 192-token**
+release. Extract `papers_abstracts` and `papers_fulltext` as shown above. In the
+app select **data-v2**, or use `--dataset data-v2` on the command line:
+
+```text
+python scripts/traditional_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2
+python scripts/adaptive_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2
+python scripts/adaptive_hybrid_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2
+```
+
+`RAG_DATASET=data-v2` sets the selection for the three comparison modes. The
+legacy default remains `data-v1`, and the original baseline uses its own v1
+indexes. With data-v2, passages and abstracts are matched by `paper_id`. The
+app displays the exact evidence text and uses ACL Anthology, arXiv, or Semantic
+Scholar identifiers for paper links. Where available, it also displays authors
+and publication date. The 384-token index is a separate experiment.
+
 ### Run RAG workflows from the command line
 
 Start the same local Qwen server used by the web app, then run from the repository root:

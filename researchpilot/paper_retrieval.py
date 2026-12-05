@@ -2,12 +2,17 @@
 import json
 import math
 import re
+from urllib.parse import quote
 from functools import cached_property
 from pathlib import Path
 from time import perf_counter
 
 from researchpilot.rag import ROOT, make_evidence, prioritize_distinct_papers
 
+DATASETS = {
+    "data-v1": ("anthology_abstracts", "arxiv_fulltext", "anthology_id"),
+    "data-v2": ("papers_abstracts", "papers_fulltext", "paper_id"),
+}
 K1 = 20
 K2 = 5
 PASSAGE_LIMIT = 24
@@ -22,7 +27,7 @@ RERANKER_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"
 
 class PaperRetriever:
     def __init__(self, index_root=ROOT / "data/vectordb", k1=K1, k2=K2,
-                 abstract_threshold=ABSTRACT_THRESHOLD):
+                 abstract_threshold=ABSTRACT_THRESHOLD, *, dataset="data-v1"):
         from researchpilot.fulltext import FullTextStore
         from sentence_transformers import SentenceTransformer
 
@@ -30,15 +35,17 @@ class PaperRetriever:
             raise ValueError("Expected 1 <= K2 <= K1 <= 400.")
         if not math.isfinite(abstract_threshold) or not -1 <= abstract_threshold <= 1:
             raise ValueError("Abstract similarity threshold must be between -1 and 1.")
+        self.dataset = dataset
+        self.abstract_dir, fulltext_dir, self.paper_key = DATASETS[dataset]
         self.root = Path(index_root)
         self.k1 = k1
         self.k2 = k2
         self.threshold = abstract_threshold
-        directory = self.root / "arxiv_fulltext"
+        directory = self.root / fulltext_dir
         config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
         embedder = SentenceTransformer(config["model"], device="cpu")
         embedder.max_seq_length = config.get("max_seq_length", 512)
-        self.fulltext = FullTextStore(directory, model=embedder)
+        self.fulltext = FullTextStore(directory, model=embedder, paper_key=self.paper_key)
         if self.fulltext.index.ntotal != len(self.fulltext.meta):
             raise ValueError("Full-text index and metadata have different row counts.")
 
@@ -48,7 +55,7 @@ class PaperRetriever:
         import numpy as np
         import pandas as pd
 
-        directory = self.root / "anthology_abstracts"
+        directory = self.root / self.abstract_dir
         config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
         if config["model"] != self.fulltext.cfg["model"] or config.get(
                 "max_seq_length", 512) != self.fulltext.cfg.get("max_seq_length", 512):
@@ -57,10 +64,10 @@ class PaperRetriever:
         index = faiss.read_index(str(directory / "index.faiss"))
         if index.ntotal != len(metadata):
             raise ValueError("Abstract index and metadata have different row counts.")
-        eligible = metadata["anthology_id"].isin(self.fulltext.meta["anthology_id"])
+        eligible = metadata[self.paper_key].isin(self.fulltext.meta[self.paper_key])
         eligible &= metadata["abstract"].fillna("").str.strip().ne("")
-        rows = metadata.loc[eligible].drop_duplicates("anthology_id").index.to_numpy(dtype=np.int64)
-        ids = metadata["anthology_id"].iloc[rows].tolist()
+        rows = metadata.loc[eligible].drop_duplicates(self.paper_key).index.to_numpy(dtype=np.int64)
+        ids = metadata[self.paper_key].iloc[rows].tolist()
         scoped = faiss.IndexFlatIP(index.d)
         if len(rows):
             scoped.add(index.reconstruct_batch(rows))
@@ -116,7 +123,7 @@ class PaperRetriever:
         for depth in FULLTEXT_DEPTHS:
             hits = self.fulltext.search_vector(vector, k=depth)
             for hit in hits:
-                paper_id = hit["anthology_id"]
+                paper_id = hit[self.paper_key]
                 if (paper_id not in excluded and isinstance(hit["text"], str)
                         and hit["text"].strip()):
                     papers.setdefault(paper_id, None)
@@ -142,6 +149,9 @@ class PaperRetriever:
         recall_finished = perf_counter()
 
         if paper_id:
+            if self.dataset == "data-v2" and not self.fulltext.has(paper_id):
+                paper_id = next((pid for pid, meta in self.paper_metadata.items()
+                                 if meta.get("anthology_id") == paper_id and self.fulltext.has(pid)), paper_id)
             candidates = [paper_id] if self.fulltext.has(paper_id) else []
             retained = candidates
         else:
@@ -154,7 +164,7 @@ class PaperRetriever:
                     (question, f"{hit['title']}\n{hit['text']}") for hit in representatives
                 ])
                 ranked = sorted(zip(scores, representatives), key=lambda item: -float(item[0]))
-                retained = [hit["anthology_id"] for _, hit in ranked[:self.k2]]
+                retained = [hit[self.paper_key] for _, hit in ranked[:self.k2]]
             else:
                 retained = []
         rerank_finished = perf_counter()
@@ -162,10 +172,10 @@ class PaperRetriever:
         hits = self.fulltext.search_vector(vector, retained, PASSAGE_LIMIT) if retained else []
         hits = [hit for hit in hits if isinstance(hit["text"], str) and hit["text"].strip()]
         if compare:
-            hits = prioritize_distinct_papers(hits)
+            hits = prioritize_distinct_papers(hits, self.paper_key)
 
         trace = {
-            "mode": mode, "k1": self.k1, "k2": self.k2,
+            "mode": mode, "dataset": self.dataset, "k1": self.k1, "k2": self.k2,
             "abstract_threshold": self.threshold if uses_abstracts else None,
             "abstract_dense_candidates": dense, "abstract_keyword_candidates": keyword,
             "abstract_candidates": initial, "fulltext_candidates": added,
@@ -179,4 +189,38 @@ class PaperRetriever:
                 "final_passages": perf_counter() - rerank_finished,
             },
         }
-        return [make_evidence(hit, hit["section"] or "Full text", hit["text"]) for hit in hits], trace
+        return [self.evidence(hit) for hit in hits], trace
+
+    @cached_property
+    def paper_metadata(self):
+        import pandas as pd
+
+        path = self.root.parent / "processed" / "papers_meta.parquet"
+        if not path.is_file():
+            path = ROOT / "data" / "processed" / "papers_meta.parquet"
+        if not path.is_file():
+            return {}
+        return pd.read_parquet(path).set_index("paper_id").to_dict("index")
+
+    def evidence(self, hit):
+        section = hit["section"] or "Full text"
+        if self.dataset == "data-v1":
+            return make_evidence(hit, section, hit["text"])
+
+        paper_id = hit["paper_id"]
+        metadata = self.paper_metadata.get(paper_id, {})
+        acl_url = metadata.get("anthology_url")
+        acl_url = acl_url if isinstance(acl_url, str) and acl_url.startswith("https://aclanthology.org/") else None
+        if paper_id.startswith("s2:"):
+            source_url = f"https://api.semanticscholar.org/CorpusID:{quote(paper_id[3:], safe='')}"
+        else:
+            source_url = f"https://arxiv.org/abs/{quote(paper_id, safe='/')}"
+        authors = metadata.get("authors")
+        published = metadata.get("publication_date")
+        return {
+            "paper_id": paper_id, "chunk_id": hit["chunk_id"], "title": hit["title"],
+            "section": section, "text": hit["text"], "paper_url": acl_url or source_url,
+            "text_url": source_url if acl_url else None,
+            "authors": list(authors) if isinstance(authors, (list, tuple)) or hasattr(authors, "tolist") else [],
+            "publication_date": published if isinstance(published, str) else "",
+        }

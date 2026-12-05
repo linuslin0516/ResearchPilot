@@ -48,14 +48,21 @@ fetch = _load("rp_fetch", "06_fetch_arxiv_source.py")
 
 
 class FullTextStore:
-    def __init__(self, index_dir: Path = INDEX_DIR, model=None):
+    def __init__(self, index_dir: Path = INDEX_DIR, model=None, *, paper_key="anthology_id"):
         self.dir = Path(index_dir)
         self.cfg = json.loads((self.dir / "config.json").read_text())
         self.index = faiss.read_index(str(self.dir / "index.faiss"))
-        self.meta = pd.read_parquet(self.dir / "meta.parquet")
+        self.paper_key = paper_key
+        self.hit_columns = [paper_key, "chunk_id", "title", "section", "kind", "text"]
+        if paper_key == "anthology_id":
+            self.hit_columns.append("arxiv_id")
+        columns = self.hit_columns if paper_key == "paper_id" else None
+        self.meta = pd.read_parquet(self.dir / "meta.parquet", columns=columns)
         self.status_path = self.dir / "status.json"
-        self.status = json.loads(self.status_path.read_text()) if self.status_path.exists() else {}
-        for aid in self.meta["anthology_id"].unique():
+        self.status = {}
+        if paper_key == "anthology_id" and self.status_path.exists():
+            self.status = json.loads(self.status_path.read_text())
+        for aid in self.meta[paper_key].unique():
             self.status.setdefault(aid, "ok")
         self._model = model
         self._lock = threading.Lock()
@@ -78,6 +85,8 @@ class FullTextStore:
         """Make sure the paper's full text is indexed. Returns 'ok' or a reason it is unavailable."""
         if anthology_id in self.status:
             return self.status[anthology_id]
+        if self.paper_key != "anthology_id":
+            return "outside_fixed_corpus"
         with self._lock:
             if anthology_id in self.status:
                 return self.status[anthology_id]
@@ -101,7 +110,7 @@ class FullTextStore:
         if k <= 0:
             return []
         if anthology_ids:
-            rows = np.flatnonzero(self.meta["anthology_id"].isin(anthology_ids))
+            rows = np.flatnonzero(self.meta[self.paper_key].isin(anthology_ids))
             if not len(rows):
                 return []
             scores = self.index.reconstruct_batch(rows) @ vector
@@ -112,11 +121,10 @@ class FullTextStore:
             pairs = ((float(score), int(row)) for score, row in zip(scores[0], rows[0]) if row >= 0)
 
         hits, seen = [], set()
-        columns = ["anthology_id", "arxiv_id", "chunk_id", "title", "section", "kind", "text"]
         for score, row in pairs:
-            record = self.meta.iloc[row][columns].to_dict()
+            record = self.meta.iloc[row][self.hit_columns].to_dict()
             if one_per_paper:
-                paper_id = record["anthology_id"]
+                paper_id = record[self.paper_key]
                 if paper_id in seen or not isinstance(record["text"], str) or not record["text"].strip():
                     continue
                 seen.add(paper_id)
