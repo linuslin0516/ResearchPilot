@@ -4,27 +4,34 @@
 
 December 5, 2026. The user approved implementation and merging into Michael with a revised recall contract: **body dense and title/abstract BM25 are mandatory; abstract dense is optional and defaults off.** The code is merged into Michael but has not been deployed. Functional acceptance does not establish a quality improvement.
 
-## Two pipelines
+## Traditional: chunk seeds and exhaustive scoped reranking
+
+December 5 update: K1 now counts chunks (default 20), not papers. Traditional removes K2 paper filtering; Adaptive V2 retains its existing paper-level recall and K2 logic. The earlier 36-question results predate this change.
 
 ```mermaid
 flowchart TD
-    Q["Question"] --> D["Mandatory BGE body dense"]
-    Q --> B["Mandatory title and abstract BM25"]
-    Q -. "User opt-in only" .-> A["Optional abstract dense"]
-    D --> F["Equal-weight paper RRF, k 60"]
-    B --> F
-    A --> F
-    F --> T["Traditional: paper rerank, passages, 4096-token packing, one generation"]
-    F --> V["Adaptive V2: subquestions, entity alignment, final passage rerank and dedup"]
-    V --> E["Provisional evidence checks and at most one targeted retrieval round"]
-    E --> G["Generate, audit, at most one revision"]
+    Q[Question] --> D[Global body dense chunks]
+    Q --> B[Title and abstract BM25 papers]
+    Q -. optional .-> A[Abstract dense papers]
+    B --> M[Best dense chunk per nominated paper]
+    A --> M
+    D --> F[Chunk RRF: Top20 seeds]
+    M --> F
+    F --> P[Unique paper IDs: at most 20]
+    P --> R[ALL nonempty chunks in scoped papers]
+    R --> C[CrossEncoder batches of 32]
+    C --> T[Top24 chunks]
+    T --> E[4096 Qwen-token evidence packing]
+    E --> G[Single answer generation]
 ```
 
-Hybrid means dense plus lexical retrieval; BGE remains the semantic encoder. BM25 covers titles and abstracts, not full text. Turning off abstract dense does not disable lexical access to abstract text, but it avoids loading/querying the abstract vector index. There are no reserved abstract candidate slots or abstract-count gates on body recall.
+Body dense returns max(40,K1) chunks. Title/abstract BM25 and optional abstract dense each nominate up to max(40,K1) papers, mapped to their best dense chunk in paper-ranking order. Fuse the chunk rankings with equal-weight RRF (k=60), then take K1. BM25 is still title/abstract lexical retrieval, not body BM25. Abstract dense defaults off.
 
-`traditional` now uses mandatory hybrid recall. `traditional-v1` preserves the previous dense-only retrieval. `adaptive` and `adaptive-hybrid` remain legacy abstract-first modes; `adaptive-v2` is the new pipeline. Explicit paper-ID requests remain scoped to that paper rather than performing global recall.
+Multiple seeds may belong to one paper; do not backfill to 20 papers. Enumerate and score every nonempty chunk in the selected papers without representative-paper filtering or a pre-rerank chunk cap. Sort by score, breaking ties by paper_id/chunk_id. Each reranker input still has a 512-token maximum with model truncation; scoring all chunks does not mean all text in each chunk fits that window.
 
-Each enabled recall branch contributes `1/(60+rank)` per unique paper. Body search expands through 100/200/400 hits toward at most `max(40,K1)` papers. Each other branch returns up to the same paper count. New entry points default to K1=20, K2=10 and 4096 evidence tokens, with at most 24 packed passages.
+Traditional ignores K2 for selection and preserves reranked order even with --compare. Explicit paper_id requests rerank only that paper. Trace records k1_unit=chunks, seed_chunk_ids, reranked_chunk_count, final_chunk_ids, final_reranker_scores, and k2=null. Top24 may not all fit the unchanged 4096-token whole-block packing budget, including headers. Exhaustive reranking can increase CPU latency; no new live quality or latency benchmark has been run.
+
+Adaptive V2 continues to use mandatory body dense and title/abstract BM25 with optional abstract dense, paper-level RRF and K1/K2 filtering before its passage processing. Legacy modes are unchanged. See the Chinese specification for its full diagram.
 
 ## Bounded adaptive processing
 

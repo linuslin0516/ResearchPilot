@@ -53,6 +53,60 @@ class FixturePipeline(AdaptivePipeline):
 
 
 class Contracts(unittest.TestCase):
+    def test_traditional_reranks_all_chunks_without_k2_gate(self):
+        import pandas as pd
+        from unittest.mock import Mock
+        r = object.__new__(PaperRetriever)
+        r.dataset, r.paper_key = "data-v2", "paper_id"
+        r.k1, r.k2, r.abstract_dense = 20, 1, False
+        rows = [evidence(str(i), chunk=f"p#{i}") for i in range(70)]
+        rows += [evidence("71", chunk="q#1") | {"paper_id": "q"}]
+        rows += [evidence("outside", chunk="z#1") | {"paper_id": "z"}]
+        r.fulltext = SimpleNamespace(meta=pd.DataFrame(rows), encode_query=lambda q: None)
+        r.traditional_chunks = lambda q, v: (rows[:19] + [rows[70]], {})
+        r.reranker = SimpleNamespace(predict=lambda pairs, **kw: [float(t.split("\n")[-1]) for q,t in pairs])
+        r.evidence = lambda h: h
+        hits, trace = r.retrieve("question", "traditional")
+        self.assertEqual(trace["reranked_chunk_count"], 71)
+        self.assertEqual(trace["retained_papers"], ["p", "q"])
+        self.assertIsNone(trace["k2"])
+        self.assertEqual(len(hits), 24)
+        self.assertEqual(hits[0]["chunk_id"], "q#1")
+        self.assertTrue(all(h["paper_id"] in ("p", "q") for h in hits))
+        r.fulltext.has = lambda pid: False
+        r.paper_metadata = {}
+        r.traditional_chunks = Mock(side_effect=AssertionError("global recall"))
+        self.assertEqual(r.retrieve("question", "traditional", paper_id="absent")[0], [])
+        r.traditional_chunks.assert_not_called()
+
+    def test_traditional_hybrid_maps_lexical_papers_to_chunk_seeds(self):
+        r = object.__new__(PaperRetriever)
+        r.k1, r.paper_key, r.abstract_dense = 2, "paper_id", False
+        body = evidence(chunk="p#1")
+        lexical = evidence(chunk="q#9") | {"paper_id": "q"}
+        def search(vector, papers=None, k=40, one_per_paper=False):
+            if papers is None:
+                return [body]
+            self.assertEqual(papers, ["q"])
+            self.assertTrue(one_per_paper)
+            return [lexical]
+        r.fulltext = SimpleNamespace(search_vector=search)
+        r.keyword_candidates = lambda *args: ["q"]
+        seeds, trace = r.traditional_chunks("question", None)
+        self.assertEqual({h["chunk_id"] for h in seeds}, {"p#1", "q#9"})
+        self.assertEqual(trace["chunk_rankings"]["title_abstract_bm25"], ["q#9"])
+
+    def test_traditional_seed_k_counts_chunks_not_papers(self):
+        r = object.__new__(PaperRetriever)
+        r.k1, r.paper_key, r.abstract_dense = 20, "paper_id", False
+        rows = [evidence(chunk=f"p#{i}") for i in range(40)]
+        r.fulltext = SimpleNamespace(search_vector=lambda *args, **kw: rows)
+        r.keyword_candidates = lambda *args: []
+        seeds, trace = r.traditional_chunks("question", None)
+        self.assertEqual(len(seeds), 20)
+        self.assertEqual({h["paper_id"] for h in seeds}, {"p"})
+        self.assertNotIn("abstract_index", r.__dict__)
+
     def test_unknown_paper_scope_never_falls_back_to_global_search(self):
         from unittest.mock import Mock
         body = SimpleNamespace(has=lambda pid: False, encode_query=lambda q: None,

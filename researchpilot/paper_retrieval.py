@@ -196,11 +196,81 @@ class PaperRetriever:
                 break
         return list(papers)
 
+    def traditional_chunks(self, question, vector):
+        """Fuse chunk rankings; metadata routes nominate one chunk per paper."""
+        depth = max(40, self.k1)
+        body = self.fulltext.search_vector(vector, k=depth)
+        paper_routes = {"title_abstract_bm25": self.keyword_candidates(question, depth)}
+        if self.abstract_dense:
+            index, ids, prefix, _ = self.abstract_index
+            query = vector[None]
+            if prefix != self.fulltext.cfg["query_prefix"]:
+                query = self.fulltext.model.encode(
+                    [prefix + question], normalize_embeddings=True).astype("float32")
+            _, rows = index.search(query, min(depth, len(ids))) if ids else (None, [[]])
+            paper_routes["abstract_dense"] = [ids[i] for i in rows[0] if i >= 0]
+        rankings = {"body_dense": body}
+        for route, papers in paper_routes.items():
+            representatives = self.fulltext.search_vector(
+                vector, papers, len(papers), one_per_paper=True) if papers else []
+            by_paper = {h[self.paper_key]: h for h in representatives}
+            rankings[route] = [by_paper[p] for p in papers if p in by_paper]
+        scores, hits = {}, {}
+        for ranking in rankings.values():
+            seen = set()
+            for hit in ranking:
+                key = (hit[self.paper_key], hit["chunk_id"])
+                if key in seen or not isinstance(hit["text"], str) or not hit["text"].strip():
+                    continue
+                seen.add(key)
+                hits[key] = hit
+                scores[key] = scores.get(key, 0.0) + 1 / (60 + len(seen))
+        ordered = sorted(scores, key=lambda key: (-scores[key], key))[:self.k1]
+        return [hits[k] for k in ordered], {
+            "chunk_rankings": {name: [h["chunk_id"] for h in rank] for name, rank in rankings.items()},
+            "paper_routes": paper_routes, "fusion": "chunk RRF k=60"}
+
+    def retrieve_traditional(self, question, vector, start, paper_id=None):
+        seeds, routes = ([], {}) if paper_id else self.traditional_chunks(question, vector)
+        if paper_id and self.dataset == "data-v2" and not self.fulltext.has(paper_id):
+            paper_id = next((pid for pid, meta in self.paper_metadata.items()
+                             if meta.get("anthology_id") == paper_id and self.fulltext.has(pid)), paper_id)
+        papers = ([paper_id] if self.fulltext.has(paper_id) else []) if paper_id else list(
+            dict.fromkeys(h[self.paper_key] for h in seeds))
+        recalled = perf_counter()
+        # Enumerate every chunk in the selected papers: no dense shortlist or K2 gate.
+        frame = self.fulltext.meta
+        hits = frame.loc[frame[self.paper_key].isin(papers)].to_dict("records")
+        hits = [h for h in hits if isinstance(h["text"], str) and h["text"].strip()]
+        scores = []
+        for offset in range(0, len(hits), 32):
+            batch = hits[offset:offset + 32]
+            scores.extend(float(v) for v in self.reranker.predict(
+                [(question, f"{h['title']}\n{h.get('section') or ''}\n{h['text']}") for h in batch],
+                batch_size=32))
+        ordered = sorted(zip(scores, hits), key=lambda pair: (
+            -pair[0], str(pair[1][self.paper_key]), str(pair[1]["chunk_id"])))
+        selected = ordered[:PASSAGE_LIMIT]
+        trace = {"mode": "traditional", "dataset": self.dataset, "k1": self.k1,
+                 "k1_unit": "chunks", "k2": None, "paper_filter_applied": False,
+                 "abstract_dense_enabled": self.abstract_dense,
+                 "seed_chunk_ids": [h["chunk_id"] for h in seeds],
+                 "candidates": papers, "retained_papers": papers, "recall_routes": routes,
+                 "searched_fulltext_corpus": not bool(paper_id),
+                 "reranked_chunk_count": len(hits),
+                 "final_chunk_ids": [h["chunk_id"] for _, h in selected],
+                 "final_reranker_scores": [score for score, _ in selected],
+                 "timing_seconds": {"recall": recalled - start,
+                                    "all_chunk_rerank": perf_counter() - recalled}}
+        return [self.evidence(h) for _, h in selected], trace
+
     def retrieve(self, question, mode, paper_id=None, compare=False):
         if mode not in PAPER_MODES:
             raise ValueError(f"Unknown comparison mode: {mode}")
         start = perf_counter()
         vector = self.fulltext.encode_query(question)
+        if mode == "traditional":
+            return self.retrieve_traditional(question, vector, start, paper_id)
         query_finished = perf_counter()
         if mode == "adaptive-v2":
             raise ValueError("adaptive-v2 requires AdaptivePipeline.run(), including generation and checks.")

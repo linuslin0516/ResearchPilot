@@ -8,33 +8,41 @@
 
 | 模式 | 必选召回 | 可选召回 | 后续处理 |
 |---|---|---|---|
-| `traditional` | 全库正文 BGE dense + 标题/摘要 BM25 | 摘要 BGE dense，默认关 | 论文重排、选段、预算装填、一次生成 |
+| `traditional` | 全库正文 BGE dense + 标题/摘要 BM25 | 摘要 BGE dense，默认关 | Top20 chunk定位论文、全部段落重排Top24、预算装填、一次生成 |
 | `adaptive-v2` | 同上，不允许关闭任一必选分支 | 同上 | 子问规划、论文与最终段落重排、去重、证据缺口补查、答案审核与修订 |
 | `traditional-v1` | 旧正文 dense | 无 | 保留原检索逻辑，便于对照 |
 | `adaptive` / `adaptive-hybrid` | 旧摘要优先及候选数门控 | 沿用旧语义 | 旧实验兼容入口，不是 V2 |
 
 这里 Hybrid 指 **dense + BM25 的检索组合**，不是删除 BGE 编码。BGE 仍负责正文语义分支，BM25 同时提供关键词分支。目前 BM25 索引标题/摘要文本，**不是全文 BM25**。关闭摘要 dense 不等于不使用摘要文本；关闭时不会加载或查询摘要向量索引。
 
-## 2. 传统 RAG 的新流程
+## 2. Traditional：Top20 chunks 定位论文，再重排全部段落
+
+2026-12-05 更新：K1现在计chunk，默认20；取消Traditional的K2筛论文。Adaptive V2及旧模式不变。此前36题报告属于修改前的检索实现，不能代表本次修改效果。
 
 ```mermaid
 flowchart TD
-    Q["问题"] --> D["BGE 查询编码与全库正文 dense"]
-    Q --> B["标题与摘要 BM25"]
-    Q -. "仅用户开启" .-> A["摘要 dense：默认关闭"]
-    D --> F["按 paper_id 去重并 RRF 融合"]
-    B --> F
-    A --> F
-    F --> K["K1 论文候选：默认 20"]
-    K --> R["CrossEncoder 论文重排：K2 默认 10"]
-    R --> P["论文内 dense 选取最多 24 段"]
-    P --> E["按实际 Qwen tokenizer 装填，最多 4096 tokens"]
-    E --> G["Qwen 一次生成与引用编号校验"]
+    Q[问题] --> D[全库正文 dense chunks]
+    Q --> B[标题与摘要 BM25 论文]
+    Q -. 可选默认关 .-> A[摘要 dense 论文]
+    B --> M[每篇映射到最相关正文 chunk]
+    A --> M
+    D --> F[chunk 级 RRF 融合取 Top20]
+    M --> F
+    F --> P[按 paper_id 去重：最多20篇]
+    P --> R[枚举这些论文全部正文 chunks]
+    R --> C[CrossEncoder 分批评分并排序]
+    C --> T[取 Top24 chunks]
+    T --> E[4096 Qwen tokens 整块装填]
+    E --> G[一次生成与引用编号校验]
 ```
 
-每个开启分支按去重后的论文排名贡献 `1/(60+rank)`，等权求和。没有摘要配额，也没有摘要满 K1 后跳过正文的门控。正文搜索深度为 100 / 200 / 400 块，目标为最多 `max(40,K1)` 篇；BM25 和可选摘要 dense 也取最多 `max(40,K1)` 篇。数据不足时保留实际数量，不凑满。
+正文dense分支取最多max(40,K1)个chunk；BM25及可选摘要dense各取最多max(40,K1)篇论文，并按其原论文排名映射到每篇dense最相关chunk。三个chunk排名按等权RRF（k=60）融合后取K1。BM25仍索引标题/摘要，不是全文BM25。
 
-显式指定 `paper_id` 时是单论文检索，不执行全库召回；两种模式均遵守这一范围限制。传统模式没有 V2 的自动补查或自动答案修订。它只校验引用 ID 等格式，不宣称验证事实正确性。
+同一论文可占多个种子chunk；不为了凑20篇而继续扩展。确定paper_id集合后直接枚举其全部非空正文chunk，逐个CrossEncoder评分，每批32个，没有代表段落筛论文，也没有64块或其他重排前截断。按评分降序取最多24块，同分按paper_id/chunk_id排序。当前重排器每对输入最长512 tokens，超长输入沿用模型截断行为；枚举全部chunk不意味着每块全文都能在512内被评分。
+
+最终仍按Qwen tokenizer计入编号、标题和章节，4096预算内整块装填，装不下就跳过。因此Top24不保证全部送入LLM。`--compare`不再覆盖Traditional的最终重排顺序；`--k2`保留为共享接口兼容参数，但Traditional不使用其值筛论文。显式paper_id只对该论文全部chunks重排，不执行全库召回。
+
+trace新增k1_unit、seed_chunk_ids、reranked_chunk_count、final_chunk_ids、final_reranker_scores；k2记录null，candidates与retained_papers均为种子对应论文。全部段落重排可能增加CPU延迟，尚未重新跑答案质量或真实耗时测试。
 
 ## 3. 新 Adaptive V2 的流程
 
