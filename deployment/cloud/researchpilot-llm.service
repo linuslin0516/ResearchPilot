@@ -1,0 +1,19 @@
+[Unit]
+Description=ResearchPilot private Qwen3-8B inference
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=researchpilot
+Group=researchpilot
+Environment=LD_LIBRARY_PATH=/opt/researchpilot/llama/llama-b12977:/opt/researchpilot/llama/cudart-llama-b12977-bin-ubuntu-cuda-12.8-x64
+ExecStart=/opt/researchpilot/llama/llama-b12977/llama-server -m /opt/researchpilot/models/Qwen3-8B-Q4_K_M.gguf --alias researchpilot-qwen3-8b --host 127.0.0.1 --port 8000 -c 8192 -np 1 -ngl 99 -fa on -b 512 -ub 128 --cache-type-k f16 --cache-type-v f16 --jinja --reasoning off -n 1024
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

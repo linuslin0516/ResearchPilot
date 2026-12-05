@@ -1,0 +1,15 @@
+{
+  "repository": "Qwen/Qwen3-8B-GGUF",
+  "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+  "file": "Qwen3-8B-Q4_K_M.gguf",
+  "bytes": 5027783488,
+  "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+  "llama_cpp_release": "b12977",
+  "context": 8192,
+  "parallel_slots": 1,
+  "reasoning": "off",
+  "kv_cache": "f16",
+  "evidence_budget": 4096,
+  "max_output_tokens": 1024,
+  "temperature": 0.2
+}
