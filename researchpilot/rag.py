@@ -36,7 +36,25 @@ class Generator:
     def count(self, text, add_special=False):
         return len(self.request("/tokenize", {"content": text, "add_special": add_special})["tokens"])
 
-    def answer(self, question, candidates):
+    def pack(self, candidates, budget=4096, limit=24):
+        if not 1 <= budget <= 4096:
+            raise ValueError("Evidence budget must be between 1 and 4096 tokens.")
+        blocks, sources, seen = [], {}, set()
+        for candidate in candidates:
+            identity = (candidate["paper_id"], candidate["text"])
+            if identity in seen:
+                continue
+            seen.add(identity)
+            key = f"E{len(blocks) + 1}"
+            block = f"[{key}] {candidate['title']} | {candidate['section']}\n{candidate['text']}"
+            if self.count("\n\n".join([*blocks, block])) <= budget:
+                blocks.append(block)
+                sources[key] = candidate
+            if len(blocks) == limit:
+                break
+        return blocks, sources
+
+    def answer(self, question, candidates, evidence_budget=2048):
         def messages(blocks):
             return [
                 {"role": "system", "content": (
@@ -50,17 +68,7 @@ class Generator:
                 {"role": "user", "content": f"Question: {question}\n\nEvidence:\n" + "\n\n".join(blocks)},
             ]
 
-        blocks, sources, seen = [], {}, set()
-        for candidate in candidates:
-            identity = (candidate["paper_id"], candidate["text"])
-            if identity in seen:
-                continue
-            seen.add(identity)
-            evidence_id = f"E{len(blocks) + 1}"
-            block = f"[{evidence_id}] {candidate['title']} | {candidate['section']}\n{candidate['text']}"
-            if self.count("\n\n".join([*blocks, block])) <= 2048:
-                blocks.append(block)
-                sources[evidence_id] = candidate
+        blocks, sources = self.pack(candidates, evidence_budget)
 
         while blocks:
             prompt = messages(blocks)
@@ -167,7 +175,14 @@ def run_cli(mode, allow_baseline=False):
                         default=os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")))
     parser.add_argument("--dataset", choices=DATASETS, default=os.getenv("RAG_DATASET", "data-v1"))
     parser.add_argument("--k1", type=int, default=os.getenv("RAG_K1", str(K1)))
-    parser.add_argument("--k2", type=int, default=os.getenv("RAG_K2", str(K2)))
+    parser.add_argument("--k2", type=int, default=os.getenv("RAG_K2", "10" if mode in (
+        "traditional", "adaptive-v2") else str(K2)))
+    parser.add_argument("--abstract-dense", action="store_true",
+                        help="Opt in to abstract dense recall for traditional or adaptive-v2 (default off)")
+    parser.add_argument("--fulltext-directory", type=Path, default=os.getenv("RAG_FULLTEXT_DIRECTORY"),
+                        help="Explicit body index directory, e.g. papers_fulltext_384; never modifies indexes")
+    parser.add_argument("--evidence-budget", type=int, default=4096,
+                        help="Maximum evidence tokens, including headers (1..4096)")
     if mode in ("adaptive", "adaptive-hybrid"):
         parser.add_argument("--abstract-threshold", type=float,
                             default=os.getenv("RAG_ABSTRACT_THRESHOLD", str(ABSTRACT_THRESHOLD)))
@@ -175,6 +190,8 @@ def run_cli(mode, allow_baseline=False):
         parser.add_argument("--baseline", nargs="?", const="fulltext", choices=("fulltext", "abstract"),
                             help="Run the fixed baseline (default: cached full text and abstracts)")
     args = parser.parse_args()
+    if not 1 <= args.evidence_budget <= 4096:
+        parser.error("evidence budget must be between 1 and 4096")
     question = args.question.strip()
     if not question:
         parser.error("question must contain text")
@@ -193,10 +210,18 @@ def run_cli(mode, allow_baseline=False):
             }}
         else:
             retriever = PaperRetriever(args.index_root, args.k1, args.k2,
-                                       getattr(args, "abstract_threshold", ABSTRACT_THRESHOLD), dataset=args.dataset)
+                                       getattr(args, "abstract_threshold", ABSTRACT_THRESHOLD), dataset=args.dataset,
+                                       abstract_dense=args.abstract_dense,
+                                       fulltext_directory=args.fulltext_directory)
+            if mode == "adaptive-v2":
+                from researchpilot.adaptive_v2 import AdaptivePipeline
+                result = AdaptivePipeline(retriever, Generator(), evidence_budget=args.evidence_budget).run(
+                    question, paper_id)
+                print(json.dumps(result, ensure_ascii=True, indent=2))
+                return 0
             candidates, trace = retriever.retrieve(question, mode, paper_id, args.compare)
         started = perf_counter()
-        result = Generator().answer(question, candidates)
+        result = Generator().answer(question, candidates, evidence_budget=args.evidence_budget)
         trace["timing_seconds"]["generation_with_packing"] = perf_counter() - started
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         print(f"ResearchPilot: {exc}", file=sys.stderr)

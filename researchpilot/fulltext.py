@@ -56,6 +56,9 @@ class FullTextStore:
         self.hit_columns = [paper_key, "chunk_id", "title", "section", "kind", "text"]
         if paper_key == "anthology_id":
             self.hit_columns.append("arxiv_id")
+        import pyarrow.parquet as pq
+        if "spans" in pq.read_schema(self.dir / "meta.parquet").names:
+            self.hit_columns.append("spans")
         columns = self.hit_columns if paper_key == "paper_id" else None
         self.meta = pd.read_parquet(self.dir / "meta.parquet", columns=columns)
         self.status_path = self.dir / "status.json"

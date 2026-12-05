@@ -1,64 +1,55 @@
-# Adaptive / Hybrid RAG V2 Proposal
+# Traditional Hybrid and Adaptive V2: implementation
 
-[Full Chinese specification and diagrams](RAG_V2_DESIGN.zh-CN.md) · [Current implementation](RAG_ARCHITECTURE.en.md)
+[Detailed Chinese specification and diagrams](RAG_V2_DESIGN.zh-CN.md) · [Historical V1 architecture](RAG_ARCHITECTURE.en.md)
 
-**Proposed, awaiting approval; not implemented.** December 4, 2026. This branch contains documentation only. The linked Chinese specification defines the detailed parameters and evaluation contract; this page is an English overview. No application changes, index builds or new answer generation are included.
+December 5, 2026. The user approved implementation with a revised recall contract: **body dense and title/abstract BM25 are mandatory; abstract dense is optional and defaults off.** This branch is not merged into Michael or deployed. Functional acceptance does not establish a quality improvement.
 
-## Motivation
-
-The existing 50-question, 150-run review found 33 / 21 / 25 fully correct answers for Traditional / Adaptive / Hybrid. These are AI-assisted item-level judgments, not blinded human gold labels. The questions emphasize full-text details, so they do not establish universal superiority of Traditional RAG.
-
-Adaptive invoked global full-text fallback in only 4/50 runs. Hybrid never invoked it in its 49 complete retrieval traces; one failed run lacks a complete trace. Candidate count is therefore a poor substitute for evidence sufficiency. Other failures include repetitive passages crowding the context, confusing later methods with original methods, omitting facts already present, and truncated output. Identical Adaptive/Hybrid requests for N12 and N13 produced different outcomes; not every difference is a retrieval failure.
-
-## Proposed architecture
+## Two pipelines
 
 ```mermaid
 flowchart TD
-    Q["Question and bounded subquestion plan"] --> A["Abstract dense retrieval"]
-    Q --> F["Global full-text dense retrieval: always enabled"]
-    Q --> B["Hybrid only: title and abstract BM25"]
-    A --> U["Paper fusion and quotas: K1 20"]
-    F --> U
-    B --> U
-    U --> R["Paper reranking: K2 10"]
-    R --> P["Passage retrieval, reranking and source-span deduplication"]
-    P --> C["Subquestion-aware packing: at most 24 passages and 4096 tokens"]
-    C --> E["Check evidence for each subquestion"]
-    E --> T{"Missing evidence and retry available?"}
-    T -->|"Yes: once"| X["Targeted joint retrieval and complete repacking"]
-    X --> U
-    T -->|"No"| G["Generate supported full or partial answer"]
-    G --> V["Check omissions, citations, attribution and truncation"]
-    V --> H["At most one evidence-constrained revision"]
-    H --> O["Validate and deliver with unresolved items identified"]
+    Q["Question"] --> D["Mandatory BGE body dense"]
+    Q --> B["Mandatory title and abstract BM25"]
+    Q -. "User opt-in only" .-> A["Optional abstract dense"]
+    D --> F["Equal-weight paper RRF, k 60"]
+    B --> F
+    A --> F
+    F --> T["Traditional: paper rerank, passages, 4096-token packing, one generation"]
+    F --> V["Adaptive V2: subquestions, entity alignment, final passage rerank and dedup"]
+    V --> E["Provisional evidence checks and at most one targeted retrieval round"]
+    E --> G["Generate, audit, at most one revision"]
 ```
 
-Both V2 modes always retrieve from abstracts and global full text. Hybrid adds title/abstract BM25, not a new full-text BM25 index. Normalize branch ranks with `f(r)=61/(60+r)`, missing papers scoring zero. Hybrid averages its two abstract branches. Both modes then weight the abstract and body families equally. This prevents two abstract routes from automatically outweighing full text.
+Hybrid means dense plus lexical retrieval; BGE remains the semantic encoder. BM25 covers titles and abstracts, not full text. Turning off abstract dense does not disable lexical access to abstract text, but it avoids loading/querying the abstract vector index. There are no reserved abstract candidate slots or abstract-count gates on body recall.
 
-Initial candidates are up to 40 papers per abstract branch and up to 40 unique papers from 100/200/400 full-text hits. Reserve six candidates from each family, optionally protect up to four high-confidence explicitly named entities, and fill the deduplicated pool to K1=20. Rerank at most two representative windows per paper and retain K2=10. The 0.55 threshold is a diagnostic reference, not a global-body retrieval gate or truth probability.
+`traditional` now uses mandatory hybrid recall. `traditional-v1` preserves the previous dense-only retrieval. `adaptive` and `adaptive-hybrid` remain legacy abstract-first modes; `adaptive-v2` is the new pipeline. Explicit paper-ID requests remain scoped to that paper rather than performing global recall.
 
-Final passage selection considers the question and at most eight subquestions, reranks up to 120 candidate windows, deduplicates source overlaps, and prioritizes supported subquestions and comparison entities. Use a soft four-passage limit per paper with logged exceptions. Limit CrossEncoder work to 320 pairs across the entire request, including retry work, and respect its 512-token input-pair limit using traceable windows.
+Each enabled recall branch contributes `1/(60+rank)` per unique paper. Body search expands through 100/200/400 hits toward at most `max(40,K1)` papers. Each other branch returns up to the same paper count. New entry points default to K1=20, K2=10 and 4096 evidence tokens, with at most 24 packed passages.
 
-The single expansion round permits at most two targeted queries for unresolved items. Its counter never resets on re-entry. Repack the entire evidence context rather than appending another budget. The **4096 Qwen-token evidence cap includes headers and citation IDs**. Reassign citation mappings after repacking; preserve paper ID, chunk ID, section, offsets and source hashes. Selected quotations must match the original text.
+## Bounded adaptive processing
 
-## Evidence and answer checks
+The planner proposes up to eight subquestions using only the user question, falling back to the unsplit question on invalid output. It never reads evaluation labels. Conservative corpus-title prefix/acronym matching may protect up to four clearly named papers in K1/K2. Ambiguous names are unresolved; this is not comprehensive entity linking. Directed passage retrieval inside resolved papers helps prevent later extensions from crowding out the named original method.
 
-Track each subquestion's entity, experiment scope, requested fact and unit, evidence IDs, exact quotation spans, and supported/missing/conflicting/budget-limited state. Supported is provisional, not proof of truth. Distinguish missing retrieval from evidence removed during packing. Missing evidence for one item should produce a partial answer, not refusal of all supported items.
+Passage retrieval combines the original question and subquestions in round-robin order. The normal pool has at most 120 exact source windows. Reranking uses at most 512 input tokens per pair: query prefix 96, title/section prefix 48, source window 360 with stride 320. Normal paper/passage/subquestion comparisons are bounded by 40/120/80; retry work by 20/40/20, for a request maximum of 320 pairs.
 
-Check answers for omissions, invalid citations, incorrect units, source conflicts and method attribution. Do not transfer RocketQA parameters to DPR or audio CAV-MAE details to visual MAE. Avoid unnecessary unsupported additions. Exact text matching and Qwen self-review cannot establish semantic entailment or replace independent evaluation.
+Deduplication is deliberately conservative: whitespace-equivalent text within a paper or a fully contained window of the same chunk. It does not merge semantically similar claims from different experiments or discard negations/numbers. It is not a general semantic near-duplicate detector. Selection gives plausible subquestions first access and applies a soft four-passage-per-paper cap, relaxed only after other papers have had an opportunity.
 
-Permit at most four Qwen calls: optional planning (512 output tokens), draft (1024), optional audit (768), and optional revision (1024). Simple questions can use rule-based planning. The revision allowance also covers truncation recovery; it does not trigger another retrieval loop. Failed auditing remains unverified. Exhausted retries or repeated output truncation remain explicit incomplete outcomes.
+Pre-generation checks use sigmoid reranker scores with a provisional 0.5 threshold, producing candidate_support, missing or budget_limited states. These are relevance heuristics, not entailment judgments; semantic_support_verified remains false. For resolved original-method questions, other papers alone do not pass the candidate check, potentially undercounting valid secondary evidence. At most two unresolved subqueries enter one retry round. Repack the whole 4096-token context rather than adding another budget.
 
-Check full prompts against the 8192-token context limit with a 128-token margin using the actual tokenizer. Do not silently drop evidence or increase the answer budget for one arm.
+Post-generation auditing returns per-item judgments, exact evidence quotes and answer excerpts. Deterministic validation rejects nonexistent quotes, invalid IDs and fabricated answer excerpts. For original-method questions, an audit citing a different paper is downgraded to attribution-unverified and may trigger one revision. Missing or incorrect answers, uncited output, unknown citations and truncation share the same revision allowance. Audit failure never means success. Revision receives no second semantic audit and remains unverified; repeated truncation remains incomplete.
 
-## Data, evaluation and approval
+There are at most four LLM calls: plan 512 output tokens, draft 1024, audit 768, revision 1024. V2 uses temperature zero. Traditional retains its previous temperature 0.2, so the implemented defaults are not an all-variables-controlled quality comparison. Every prompt is checked through the actual template/tokenizer against 8192 context tokens plus a 128-token margin. Evidence includes headers and citation IDs; oversized audit/revision prompts produce explicit failure rather than silent evidence deletion.
 
-Keep the same data-v2 10,679 papers, shared abstracts and raw text, existing 419,133-vector full-text 384 index, BGE base English v1.5, BGE reranker base and local Qwen3-8B Q4_K_M. Do not overwrite the 192 or 384 indexes. Freeze hashes and revisions; do not silently mix the original experiment snapshot with Michael's title correction. A corrected snapshot requires the same data for all arms and a refreshed baseline.
+The first live trial exposed a real limitation: a later paper's DPR training setup was attributed to original DPR, and the model audit agreed. Corpus-title resolution and source-attribution guards were added in response. They reduce that specific failure mode but cannot establish general correctness. Open questions, unresolved aliases, multiple experiments in one paper and contradictory sources still need independent review.
 
-Retain all three V1 controls. Evaluate joint retrieval, then passage reranking/deduplication, then bounded subquestion checks. Include Traditional with the same V2 postprocessing to separate retrieval-source effects from shared downstream improvements. Log actual prompts, cache state, latency p50/p95, model calls, reranker pairs, tokens, retries and failures. Warm up and alternate paired run order. Temperature zero reduces variability but does not guarantee determinism; repeats at the previous temperature 0.2 are a separate comparison.
+## Interfaces, data and verification
 
-Measure paper recall, per-subquestion evidence coverage, packing loss, passage relevance precision, supported-token fraction, answer correctness/completeness/full correctness and extra errors. Specify annotation denominators and allow valid alternative sources; missing a designated gold passage is not sufficient to label evidence irrelevant. Separate deterministic checks from independent answer review; do not treat Qwen self-review as ground truth.
+Use `python scripts/traditional_rag.py "Question" --dataset data-v2 --index-root PATH` or `python scripts/adaptive_v2_rag.py "Question" --dataset data-v2 --index-root PATH`. Add `--abstract-dense` only when requested; `--fulltext-directory PATH` explicitly selects an existing 384 index without replacing 192. Python clients use `PaperRetriever(..., abstract_dense=False)` and `AdaptivePipeline(retriever, Generator()).run(question)`.
 
-The existing 50 questions are now development/regression data. General improvement claims require a new held-out set from the same corpus, split by source-paper groups and cross-paper connected components. No gold answers, paper IDs or rubrics may enter runtime planning. Do not substitute the older five-question set.
+The existing Streamlit app includes an unchecked **Include abstract semantic search** checkbox for Traditional and Adaptive V2. Future frontends can reuse the same boolean. No frontend service was deployed. `RAG_FULLTEXT_DIRECTORY`, `RAG_K1` and `RAG_K2` configure deployment paths/counts. Indexes remain read-only; BGE and reranker stay on CPU, while the existing Qwen service can use RTX 3080.
 
-All new parameters are unvalidated starting settings. Verify hard constraints and rollback first; numerical quality gains require measurement. **Implement only after the user approves the detailed design.**
+V2 returns packed_sources, chunk/source hashes, exact chunk-relative offsets, source spans when available, recall routes, entity resolution, evidence states, draft audit, prompt hashes, call durations, pair counts and explicit errors. reviewed_provisional is not a correctness certificate. Preserve unverified, partial_or_insufficient and incomplete statuses in clients.
+
+Run `python -m unittest discover -s tests -v` for offline contracts. `scripts/check_rag_v2.py --index-root PATH --output PATH` runs small read-only live acceptance, not an accuracy benchmark. See [acceptance record](RAG_V2_ACCEPTANCE_2026-12-05.md).
+
+The existing 50 questions are development/regression data. A quality claim needs a held-out set, frozen data/model/settings, paired execution order and ablations separating recall, passage selection and answer checks. Measure correctness, completeness, fully correct rate, evidence precision/recall, extra errors and latency/cost. Runtime Qwen self-review is not the evaluation gold standard.

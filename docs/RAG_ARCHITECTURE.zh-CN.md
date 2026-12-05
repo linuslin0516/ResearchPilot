@@ -1,8 +1,8 @@
-# ResearchPilot 基础 RAG 架构与实现
+# ResearchPilot 基础 RAG：V1 历史架构与实现
 
 [English version](RAG_ARCHITECTURE.en.md)
 
-> 后续方案：[Adaptive / Hybrid V2 设计与架构图](RAG_V2_DESIGN.zh-CN.md)（待确认、未实现）。本文继续描述现有实现。
+> 2026-12-05 更新：本分支的 Traditional 已改为正文 dense＋BM25 混合召回，并新增 Adaptive V2；摘要 dense 默认关闭、由用户选择。当前架构、实现、开关及流程图见 [Traditional Hybrid 与 Adaptive V2](RAG_V2_DESIGN.zh-CN.md)。下文保留 V1 历史说明，Traditional 的旧图对应 `traditional-v1`，不是当前 `traditional` 入口。
 
 第一版在 RTX 3080 主机上使用两级向量检索。先从 ACL Anthology 找论文，再到已有正文索引找段落。自托管的千问依据选中的证据生成回答，用户可以点击引用看模型实际收到的原文。
 

@@ -1,7 +1,7 @@
 # ResearchPilot — Adaptive Agentic RAG over AI Research Papers
 
 CS 6120 NLP final project (Yen-Wei Lin, Chen-Yen Wu, Zhenyu Wang).
-This repo contains the **data + vector DB** pipeline and a locally verified **fixed two-stage RAG demo**. The remaining agentic system work is listed under [Handoff](#handoff-whats-next).
+This repo contains the **data + vector DB** pipeline, a fixed two-stage RAG demo, and the new **Traditional Hybrid / Adaptive V2** implementation on this branch. [Current architecture, CLI and optional abstract-dense switch](docs/RAG_V2_DESIGN.en.md) ([中文](docs/RAG_V2_DESIGN.zh-CN.md)). Full-text dense and title/abstract BM25 are mandatory; abstract dense defaults off. The previous modes remain available for comparisons. This branch is not a production deployment or a completed quality benchmark.
 
 Details, numbers and the reasoning behind every data decision are in **[DATA.md](DATA.md)**.
 
@@ -20,7 +20,8 @@ Local GPU model serving is available in **[deployment/local-llm](deployment/loca
 | Router training labels from QASPER | ✅ done (`data/processed/router_labels.csv`) |
 | Dense retrieval baseline on LitSearch | ✅ R@5 0.507 / R@20 0.665 / nDCG@10 0.449 |
 | Fixed two-stage retrieval + local Qwen generator + clickable evidence UI | ✅ basic live acceptance; [results and limits](docs/RAG_ACCEPTANCE_2026-12-04.md) |
-| Hybrid retrieval + reranker, router model, agent loop, eval harness, production app | ⏳ next ([Handoff](#handoff-whats-next)) |
+| Traditional hybrid recall and bounded Adaptive V2, optional abstract dense | Implemented on this branch; [architecture and limits](docs/RAG_V2_DESIGN.en.md), [acceptance](docs/RAG_V2_ACCEPTANCE_2026-12-05.md) |
+| Router training, held-out quality evaluation, production deployment | Pending ([Handoff](#handoff-whats-next)); historical roadmap below must not be read as V2 acceptance |
 
 ## Setup
 
@@ -170,12 +171,13 @@ Pick abstract-only or cached-full-text mode, optionally enter an ACL Anthology
 ID, and click an answer citation to view the exact evidence supplied to Qwen.
 The full-text mode reads the existing index without downloading more papers.
 
-The same interface also offers **Traditional RAG** (full-text-only paper recall)
-and **Adaptive RAG** (abstract-first recall with full-text backfill). Both rerank
-papers with `BAAI/bge-reranker-base`, then select cited evidence from the retained
-papers. Use `RAG_INDEX_ROOT` to point both modes at the comparison corpus and
-`RAG_K1`, `RAG_K2`, and `RAG_ABSTRACT_THRESHOLD` to configure the run. See the
-architecture guides above for defaults and the evaluation protocol.
+The interface now defaults to **Traditional RAG** (body dense + title/abstract
+BM25) and also offers **Adaptive V2** with bounded evidence/answer checks.
+**Include abstract semantic search** defaults unchecked. Legacy abstract-first
+modes remain explicitly labeled. Use `RAG_INDEX_ROOT`, `RAG_K1`, `RAG_K2`, and
+optionally `RAG_FULLTEXT_DIRECTORY` to select the corpus and body index.
+`RAG_ABSTRACT_THRESHOLD` applies to the legacy adaptive modes. See the
+[current architecture](docs/RAG_V2_DESIGN.en.md) for limits and evaluation caveats.
 
 ### Select the data-v2 corpus
 
@@ -205,22 +207,24 @@ To use 384, repeat the extraction in a separate fresh root with the corrected 38
 renaming its extracted folder to `papers_fulltext` and pairing it with the same corrected abstracts.
 See [the repair/version guide](docs/EMBEDDING_TITLEFIX_1606_09375.md). Downloading archives does not switch a running app.
 
-Traditional, Adaptive, and Adaptive Hybrid can use the **data-v2 192-token**
+Traditional, Adaptive V2 and the legacy modes support the **data-v2 192 or 384**
 corpus. Extract `papers_abstracts` and `papers_fulltext` as shown above. In the
 app select **data-v2** and set the index root to `data/vectordb/titlefix192`, or use:
 
 ```text
 python scripts/traditional_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2 --index-root data/vectordb/titlefix192
+python scripts/adaptive_v2_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2 --index-root data/vectordb/titlefix192
 python scripts/adaptive_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2 --index-root data/vectordb/titlefix192
 python scripts/adaptive_hybrid_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2 --index-root data/vectordb/titlefix192
 ```
 
-`RAG_DATASET=data-v2` sets the selection for the three comparison modes. The
+`RAG_DATASET=data-v2` sets the selection for the paper-retrieval modes. The
 legacy default remains `data-v1`, and the original baseline uses its own v1
 indexes. With data-v2, passages and abstracts are matched by `paper_id`. The
 app displays the exact evidence text and uses ACL Anthology, arXiv, or Semantic
 Scholar identifiers for paper links. Where available, it also displays authors
-and publication date. The 384-token index is a separate experiment.
+and publication date. Select the separate 384 index through `--fulltext-directory`
+or `RAG_FULLTEXT_DIRECTORY`; do not overwrite 192 or mix corrected/original snapshots.
 
 ### Run RAG workflows from the command line
 
@@ -228,6 +232,8 @@ Start the same local Qwen server used by the web app, then run from the reposito
 
 ```text
 python scripts/traditional_rag.py "What limitations of ROUGE are discussed?"
+python scripts/adaptive_v2_rag.py "What limitations of ROUGE are discussed?"
+python scripts/adaptive_v2_rag.py "What limitations of ROUGE are discussed?" --abstract-dense
 python scripts/traditional_rag.py "What limitations of ROUGE are discussed?" --baseline
 python scripts/adaptive_rag.py "What limitations of ROUGE are discussed?"
 python scripts/adaptive_hybrid_rag.py "What limitations of ROUGE are discussed?"

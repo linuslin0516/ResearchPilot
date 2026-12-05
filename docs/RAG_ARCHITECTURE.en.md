@@ -1,8 +1,8 @@
-# ResearchPilot RAG Architecture and Implementation
+# ResearchPilot RAG: Historical V1 Architecture and Implementation
 
 [中文版](RAG_ARCHITECTURE.zh-CN.md)
 
-> Proposed next version: [Adaptive / Hybrid V2 design](RAG_V2_DESIGN.en.md) (awaiting approval, not implemented). This page continues to describe the existing implementation.
+> December 5, 2026: this branch changes Traditional to mandatory body dense + BM25 recall and adds Adaptive V2. Abstract dense defaults off and is user-selectable. See the [current architecture and implementation](RAG_V2_DESIGN.en.md). The remainder of this page is historical V1 documentation; its Traditional diagram now corresponds to `traditional-v1`, not the current `traditional` entry point.
 
 The first release runs two-stage vector retrieval on the RTX 3080 host. It finds papers in ACL Anthology, then retrieves passages from the existing full-text index. A self-hosted Qwen model answers from the selected evidence. Users can click a citation to see the exact text supplied to the model.
 

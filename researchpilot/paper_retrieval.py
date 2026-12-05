@@ -1,4 +1,4 @@
-"""Traditional and abstract-first retrieval over one fixed full-text corpus."""
+"""Hybrid paper recall plus legacy retrieval over one fixed full-text corpus."""
 import json
 import math
 import re
@@ -17,7 +17,7 @@ K1 = 20
 K2 = 5
 PASSAGE_LIMIT = 24
 FULLTEXT_DEPTHS = (100, 200, 400)
-PAPER_MODES = ("traditional", "adaptive", "adaptive-hybrid")
+PAPER_MODES = ("traditional", "adaptive-v2", "traditional-v1", "adaptive", "adaptive-hybrid")
 HYBRID_DEPTH = 100
 KEYWORD = re.compile(r"[\w]+(?:[-.][\w]+)*")
 ABSTRACT_THRESHOLD = 0.55  # Provisional; calibrate on the fixed corpus before evaluating.
@@ -27,7 +27,8 @@ RERANKER_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"
 
 class PaperRetriever:
     def __init__(self, index_root=ROOT / "data/vectordb", k1=K1, k2=K2,
-                 abstract_threshold=ABSTRACT_THRESHOLD, *, dataset="data-v1"):
+                 abstract_threshold=ABSTRACT_THRESHOLD, *, dataset="data-v1", abstract_dense=False,
+                 fulltext_directory=None):
         from researchpilot.fulltext import FullTextStore
         from sentence_transformers import SentenceTransformer
 
@@ -41,7 +42,8 @@ class PaperRetriever:
         self.k1 = k1
         self.k2 = k2
         self.threshold = abstract_threshold
-        directory = self.root / fulltext_dir
+        self.abstract_dense = abstract_dense
+        directory = Path(fulltext_directory) if fulltext_directory else self.root / fulltext_dir
         config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
         embedder = SentenceTransformer(config["model"], device="cpu")
         embedder.max_seq_length = config.get("max_seq_length", 512)
@@ -50,29 +52,41 @@ class PaperRetriever:
             raise ValueError("Full-text index and metadata have different row counts.")
 
     @cached_property
+    def abstract_metadata(self):
+        """Lexical retrieval needs text, not the abstract embedding index."""
+        import pandas as pd
+
+        metadata = pd.read_parquet(self.root / self.abstract_dir / "meta.parquet").reset_index(drop=True)
+        eligible = metadata[self.paper_key].isin(self.fulltext.meta[self.paper_key])
+        eligible &= (metadata["title"].fillna("") + metadata["abstract"].fillna("")).str.strip().ne("")
+        selected = metadata.loc[eligible].drop_duplicates(self.paper_key)
+        selected.attrs["index_row_count"] = len(metadata)
+        return selected
+
+    @cached_property
     def abstract_index(self):
         import faiss
         import numpy as np
-        import pandas as pd
 
         directory = self.root / self.abstract_dir
         config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
         if config["model"] != self.fulltext.cfg["model"] or config.get(
                 "max_seq_length", 512) != self.fulltext.cfg.get("max_seq_length", 512):
             raise ValueError("Abstract and full-text indexes must use compatible embedding settings.")
-        metadata = pd.read_parquet(directory / "meta.parquet").reset_index(drop=True)
+        metadata = self.abstract_metadata
+        total_rows = metadata.attrs["index_row_count"]
+        metadata = metadata.loc[metadata["abstract"].fillna("").str.strip().ne("")]
         index = faiss.read_index(str(directory / "index.faiss"))
-        if index.ntotal != len(metadata):
+        if index.ntotal != total_rows:
             raise ValueError("Abstract index and metadata have different row counts.")
-        eligible = metadata[self.paper_key].isin(self.fulltext.meta[self.paper_key])
-        eligible &= metadata["abstract"].fillna("").str.strip().ne("")
-        rows = metadata.loc[eligible].drop_duplicates(self.paper_key).index.to_numpy(dtype=np.int64)
-        ids = metadata[self.paper_key].iloc[rows].tolist()
+        rows = metadata.index.to_numpy(dtype=np.int64)
+        if len(rows) and max(rows) >= index.ntotal:
+            raise ValueError("Abstract index and metadata row positions disagree.")
+        ids = metadata[self.paper_key].tolist()
         scoped = faiss.IndexFlatIP(index.d)
         if len(rows):
             scoped.add(index.reconstruct_batch(rows))
-        abstracts = metadata.iloc[rows]
-        texts = (abstracts["title"].fillna("") + " " + abstracts["abstract"]).tolist()
+        texts = (metadata["title"].fillna("") + " " + metadata["abstract"].fillna("")).tolist()
         return scoped, ids, config["query_prefix"], texts
 
     @cached_property
@@ -80,8 +94,66 @@ class PaperRetriever:
         from rank_bm25 import BM25Okapi
         from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 
-        documents = [KEYWORD.findall(text.casefold()) for text in self.abstract_index[3]]
+        frame = self.abstract_metadata
+        texts = (frame["title"].fillna("") + " " + frame["abstract"].fillna("")).tolist()
+        documents = [KEYWORD.findall(text.casefold()) for text in texts]
         return (BM25Okapi(documents) if any(documents) else None), ENGLISH_STOP_WORDS
+
+    def keyword_candidates(self, question, depth=40):
+        import numpy as np
+
+        bm25, stop_words = self.keyword_index
+        terms = list(dict.fromkeys(term for term in KEYWORD.findall(question.casefold())
+                                   if term not in stop_words))
+        if bm25 is None or not terms:
+            return []
+        scores = bm25.get_scores(terms)
+        ids = self.abstract_metadata[self.paper_key].tolist()
+        return [ids[row] for row in np.argsort(-scores, kind="stable")[:depth] if scores[row] > 0]
+
+    def resolve_named_papers(self, question):
+        """Conservative corpus-only acronym/title resolution, never evaluation IDs.
+
+        Ambiguous or unrecognized names remain unresolved. Prefix matching keeps
+        'RocketQA: ... Dense Passage Retrieval' from becoming the original DPR.
+        """
+        mentions = list(dict.fromkeys(re.findall(r"\b[A-Z][A-Z0-9-]{1,9}\b", question)))[:4]
+        resolved = []
+        for name in mentions:
+            matches = []
+            for row in self.abstract_metadata.to_dict("records"):
+                title = row.get("title") or ""
+                words = re.findall(r"[A-Za-z0-9]+", title)
+                initials = "".join(w[0].upper() for w in words[:len(name)])
+                exact = bool(re.match(re.escape(name) + r"(?:\b|:)", title, re.IGNORECASE))
+                if exact or initials == name:
+                    matches.append((row[self.paper_key], title))
+            titles = {title.casefold().strip() for _, title in matches}
+            if len(titles) == 1:
+                resolved.append({"mention": name, "title": matches[0][1],
+                                 "paper_ids": [pid for pid, _ in matches]})
+        return resolved
+
+    def joint_candidates(self, question, vector):
+        """Mandatory body dense + lexical retrieval; optional abstract dense, no quotas."""
+        body = self.fulltext_candidates(vector, set(), max(40, self.k1))
+        lexical = self.keyword_candidates(question, max(40, self.k1))
+        dense = []
+        if self.abstract_dense:
+            index, ids, prefix, _ = self.abstract_index
+            query = vector[None]
+            if prefix != self.fulltext.cfg["query_prefix"]:
+                query = self.fulltext.model.encode([prefix + question], normalize_embeddings=True).astype("float32")
+            _, rows = index.search(query, min(max(40, self.k1), len(ids))) if ids else (None, [[]])
+            dense = [ids[row] for row in rows[0] if row >= 0]
+        rankings = [body, lexical] + ([dense] if self.abstract_dense else [])
+        scores = {}
+        for ranking in rankings:
+            for rank, pid in enumerate(ranking, 1):
+                scores[pid] = scores.get(pid, 0.0) + 1.0 / (60 + rank)
+        fused = sorted(scores, key=lambda pid: (-scores[pid], pid))
+        return fused[:self.k1], {"body_dense": body, "title_abstract_bm25": lexical,
+                                 "abstract_dense": dense, "fusion": "equal-weight RRF k=60"}
 
     @cached_property
     def reranker(self):
@@ -103,18 +175,9 @@ class PaperRetriever:
         if not hybrid:
             return dense, dense, []
 
-        import numpy as np
         from researchpilot.fulltext import chunking
 
-        bm25, stop_words = self.keyword_index
-        terms = list(dict.fromkeys(
-            term for term in KEYWORD.findall(question.casefold()) if term not in stop_words
-        ))
-        keyword = []
-        if bm25 is not None and terms:
-            scores = bm25.get_scores(terms)
-            keyword = [ids[row] for row in np.argsort(-scores, kind="stable")[:depth]
-                       if scores[row] > 0]
+        keyword = self.keyword_candidates(question, depth)
         fused = chunking.rrf(dense, keyword, k=60)
         return fused[:self.k1], dense, keyword
 
@@ -139,12 +202,19 @@ class PaperRetriever:
         start = perf_counter()
         vector = self.fulltext.encode_query(question)
         query_finished = perf_counter()
-        uses_abstracts = mode != "traditional"
+        if mode == "adaptive-v2":
+            raise ValueError("adaptive-v2 requires AdaptivePipeline.run(), including generation and checks.")
+        joint = mode == "traditional"
+        uses_abstracts = mode in ("adaptive", "adaptive-hybrid")
         initial, dense, keyword = self.abstract_candidates(
             question, vector, hybrid=mode == "adaptive-hybrid"
         ) if uses_abstracts and not paper_id else ([], [], [])
         abstract_finished = perf_counter()
-        fallback = not paper_id and len(initial) < self.k1
+        routes = {}
+        if joint and not paper_id:
+            initial, routes = self.joint_candidates(question, vector)
+            dense, keyword = routes["abstract_dense"], routes["title_abstract_bm25"]
+        fallback = not joint and not paper_id and len(initial) < self.k1
         added = self.fulltext_candidates(vector, set(initial), self.k1 - len(initial)) if fallback else []
         recall_finished = perf_counter()
 
@@ -178,8 +248,11 @@ class PaperRetriever:
             "mode": mode, "dataset": self.dataset, "k1": self.k1, "k2": self.k2,
             "abstract_threshold": self.threshold if uses_abstracts else None,
             "abstract_dense_candidates": dense, "abstract_keyword_candidates": keyword,
-            "abstract_candidates": initial, "fulltext_candidates": added,
-            "searched_fulltext_corpus": fallback,
+            "abstract_candidates": dense if joint else initial,
+            "fulltext_candidates": routes.get("body_dense", []) if joint else added,
+            "searched_fulltext_corpus": fallback or (joint and not paper_id),
+            "abstract_dense_enabled": self.abstract_dense if joint else uses_abstracts,
+            "recall_routes": routes,
             "candidates": candidates, "retained_papers": retained,
             "timing_seconds": {
                 "query_embedding": query_finished - start,

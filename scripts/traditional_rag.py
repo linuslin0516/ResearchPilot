@@ -1,4 +1,4 @@
-"""Run Traditional RAG, or select the fixed baseline with --baseline."""
+"""Run single-pass hybrid Traditional RAG; --baseline selects the fixed old demo."""
 import sys
 from pathlib import Path
 
