@@ -1,0 +1,106 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.84in]{geometry}
+\usepackage{booktabs,tabularx,xcolor,fancyhdr,hyperref}
+\definecolor{ink}{HTML}{153D52}
+\hypersetup{colorlinks=true,linkcolor=ink,urlcolor=ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CS 6120 Natural Language Processing}
+\fancyhead[R]{\small ResearchPilot}
+\fancyfoot[R]{\thepage}
+\setlength{\headheight}{14pt}
+\newcommand{\repo}{https://github.com/linuslin0516/ResearchPilot}
+\newcommand{\branch}{https://github.com/linuslin0516/ResearchPilot/tree/Michael}
+\begin{document}
+{\color{ink}\Huge\bfseries ResearchPilot\par}
+\vspace{3pt}
+{\Large Evidence-grounded question answering for NLP papers\par}
+\vspace{7pt}
+Yen-Wei Lin, Chen-Yen Wu, and Zhenyu Wang \hfill December 2026
+
+Northeastern University, Khoury College of Computer Science\\
+\href{\branch}{Project repository and submission branch} \quad
+\href{https://researchpilot-34-71-254-105.sslip.io/}{GCP demonstration endpoint}
+
+\section{Executive Summary and Abstract}
+ResearchPilot answers research questions against a corpus of 10,679 papers and connects claims to the supporting passages and publications. We compare traditional hybrid retrieval with focused retrieval that incorporates method localization, literal subqueries, and an evidence selector that favors coverage. Both pipelines generate one cited answer with a self-hosted Qwen3-8B model. In a paired run on 50 previously used development questions, the focused system, Group A, answered 33 questions fully correctly versus 29 for Traditional 48-to-24. Mean response times on the local evaluation machine were 19.34 and 17.85 seconds. We deployed Group A on Google Cloud and verified public browser access, live inference, citation navigation, and restart recovery. Original-paper attribution and answer completeness remain important sources of error.
+
+\section{Background and Related Work}
+Research questions often ask for a precise experimental setting or compare two papers that use similar terminology. A paper list leaves the reader to locate the supporting passage. ResearchPilot makes that passage accessible from a generated answer. Retrieval-augmented generation combines retrieved documents with a generator \cite{rag}. Dense passage retrieval \cite{dpr} motivates semantic search; exact terminology and method names also motivate lexical retrieval. Reciprocal rank fusion \cite{rrf} combines rank lists with different score scales. Cross-encoder scoring trades additional compute for query--passage interaction. QASPER \cite{qasper} provides annotated evidence for within-paper questions, while LitSearch \cite{litsearch} provides a separate test of paper retrieval.
+
+\section{Methodology}
+Figure~\ref{fig:flow} shows the production request path. Group A first resolves method aliases conservatively against corpus titles and generates up to six literal fragments from the question. The retrieval pool combines full-text BGE vectors, title/abstract BM25, scoped body-keyword matches, and subquery retrieval. Abstract vector search is optional and off by default. Candidate texts are deduplicated and fused. A BGE cross-encoder scores at most 48 candidate pairs, and the selector retains at most 24 chunks while favoring evidence for distinct facets and entities. With an explicit paper identifier, retrieval stays within the named paper.
+
+Traditional 48-to-24 fuses global dense passage hits with lexical paper hits mapped to their best passages. It scores up to 48 candidates against the original query and keeps up to 24 by score. Group A makes several coordinated retrieval changes; the comparison measures the combined effect. Both systems use the original single-answer prompt, without a planner or a second LLM audit call.
+
+\newpage
+\begin{figure}[ht]
+\centering
+\setlength{\fboxsep}{7pt}
+\begin{tabular}{c}
+\fcolorbox{ink}{white}{Public Streamlit UI $\rightarrow$ question or paper ID}\\[4pt]
+$\downarrow$\\[4pt]
+\fcolorbox{ink}{white}{Method localization $\rightarrow$ hybrid and subquery retrieval $\rightarrow$ rank fusion}\\[4pt]
+$\downarrow$\\[4pt]
+\fcolorbox{ink}{white}{CPU CrossEncoder $\rightarrow$ up to 24 chunks $\rightarrow$ 4,096-token evidence packing}\\[4pt]
+$\downarrow$\\[4pt]
+\fcolorbox{ink}{white}{Private Qwen on GPU $\rightarrow$ citation validation $\rightarrow$ passages and paper links}
+\end{tabular}
+\caption{Group A system diagram. Nginx serves the public HTTPS endpoint. Streamlit and llama.cpp communicate within the GCP host.}
+\label{fig:flow}
+\end{figure}
+
+\textbf{Inference and deployment.} We count the per-request evidence, including its identifiers and headings, with the Qwen tokenizer. The 4,096-token budget can admit fewer than 24 chunks. Context is 8,192 tokens, output is capped at 1,024, temperature is 0.2, and reasoning mode is disabled. Retrieval uses BGE-base-en-v1.5 and bge-reranker-base. The browser and command line share a Python service. GCP uses a Dockerized application and a private llama.cpp service with Qwen3-8B Q4\_K\_M on an NVIDIA L4. The proof-of-operation includes a real VM reset and a subsequent live question.
+
+\textbf{Reproduction.} The \href{\repo/blob/Michael/deployment/README.md}{deployment README} gives native and Docker startup, asset checks, and the CLI. The \href{\repo/blob/Michael/deployment/cloud/README.md}{GCP runbook} records the model identity, cloud configuration, and launch steps. The \href{\repo/blob/Michael/deployment/docs/ASSETS.md}{asset guide} documents the mount layout and hashes. The exact original 384 files were transferred from the matched workspace; the verified cloud run used those files. The original 384 download has not been independently verified for an unauthenticated evaluator. The later title-corrected release is a distinct snapshot.
+
+\section{Data and Data Analysis}
+The project initially ingested ACL Anthology metadata \cite{acl} and assembled full-text and benchmark sources with separate scripts. The preprocessing history, sources, snapshot release and estimates are documented in the \href{\repo/blob/Michael/exploration/docs/DATA.md}{data guide}. In the historical ACL snapshot, 85,214 of 136,547 paper records had abstracts, with markedly lower coverage for older papers. This made abstract-only search an unreliable sole path for detailed historical questions. In QASPER, approximately 15\% of evidence-bearing questions cited a table or figure, which motivated preserving captions as retrieval units.
+
+The accepted data-v2 snapshot contains 10,679 paper records, one abstract vector per record, and 419,133 full-text vectors (about 39 chunks per paper). The 768-dimensional FAISS indexes and Parquet metadata map hits to paper IDs, chunk IDs, titles, sections, and evidence. The 384-token section chunker preserves paragraph and section boundaries, windows long paragraphs with 48-token overlap, embeds title and section headers with the body, and retains body text as citation evidence. Corpus selection and extraction limit what can be answered, even when the underlying paper exists elsewhere.
+
+\newpage
+\section{Results and Evaluation}
+The historical QASPER evidence study evaluated 1,278 questions with matched annotations, including 367 multi-paragraph questions. At 1,024 tokens, paragraph and section-192 retrieval achieved 66.12\% and 65.61\% mean coverage overall, and 56.93\% and 58.16\% on multi-paragraph questions. At 2,048 tokens those pairs rose to 81.72\% and 80.80\% overall, and 73.73\% and 75.26\% on the multi-paragraph subset. These experiments assume the correct source paper. The separate LitSearch dense baseline returned R@5 of 0.507, R@20 of 0.665, and nDCG@10 of 0.449.
+
+\textbf{Chunk-size trade-off.} A separate controlled QASPER rebuild at a 4,096-token budget compared section targets of 192 and 384 tokens with the same 48-token long-paragraph overlap. Overall coverage increased from 93.76\% to 94.57\%, while the annotated-evidence token density fell from 5.53\% to 5.33\%. In the separate budget sweep, paragraph, section-192, and neighbor expansion reached 94.38\%, 93.84\%, and 94.11\% overall at 4,096 tokens. The 50-question benchmark held the 384-token index constant, so it does not isolate production answer quality by chunk size.
+
+\textbf{Paired answer evaluation.} The local RTX 3080 experiment ran the same 50 questions with both systems, with independent retrieval and alternating run order after warmup. A frozen rubric contained 182 points per arm. Full credit is 1 and partial credit is 0.5. Attempted-point correctness excludes omissions. Completeness divides by all required points per question, then averages equally across questions. Fully correct requires every point and no material added error. Citation support separately checks the retrieved text for semantic support of attempted points. Elapsed time covers each warm request end to end.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Metric & Group A & Traditional 48-to-24\\
+\midrule
+Attempted-point correctness & 93.06\% & 91.77\%\\
+Macro completeness & 89.82\% & 82.56\%\\
+Fully correct & 33/50 (66\%) & 29/50 (58\%)\\
+Citation support for attempted points & 89.31\% & 88.61\%\\
+Fully correct with sufficient point citations & 31/50 & 26/50\\
+Mean / P95 response time (seconds) & 19.34 / 22.69 & 17.85 / 21.67\\
+Technical failures & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Group A omitted 9 points versus 24 for Traditional. Both systems were fully correct on 24 common questions, with 9 additional successes for Group A and 5 for Traditional. Group A answered a BYOL settings question that Traditional declined. Both systems retrieved the relevant LoRA passage and still omitted details about LayerNorm and biases. On a Transformer positional-encoding question, Traditional correctly attributed the original finding and Group A mixed in later BERT analysis. These cases separate retrieval improvements, generation omissions, and attribution errors.
+
+The two arms ran once at the same sampling settings on a purposive sample drawn from 20 papers. The questions had already informed development and grading was assistant-assisted, with no independent blind human assessment. Under two relaxed boundary judgments, Traditional rises to 62\% fully correct. The observed differences characterize this benchmark and are not evidence of statistical significance or performance on a new population. The \href{\repo/blob/Michael/reports/TEST_REPORT.zh-CN.md}{companion test report} records protocol, historical studies, and the provenance of the detailed audit.
+
+\newpage
+\textbf{Cloud acceptance.} Outside-GCP browser tests produced live BERT and LoRA answers in 39.52 and 48.54 seconds respectively; the latter followed a VM reset. These include initialization effects and use a different machine from the paired evaluation. A BERT citation linked to the evidence and the matching paper. An out-of-corpus question about production cost returned insufficient evidence, while a CLIP answer cited a follow-up paper for an original-method detail. The deployed system therefore supports citation inspection, with remaining limits in semantic attribution. The \href{\repo/blob/Michael/deployment/cloud/VALIDATION.md}{cloud acceptance record} documents checks and timings.
+
+\section{Conclusions and Future Work}
+Focused evidence selection reduced omissions in the paired regression at a modest local latency cost. The next evaluation should use unseen questions, independent grading, and confidence intervals on paired differences. Useful engineering work includes measuring per-facet evidence coverage, distinguishing original findings from later replications, validating extraction on tables and equations, and reducing CPU reranking latency without losing citation quality.
+
+\begin{thebibliography}{9}\small
+\bibitem{rag} Lewis et al. \href{https://arxiv.org/abs/2005.11401}{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}. NeurIPS, 2020.
+\bibitem{dpr} Karpukhin et al. \href{https://aclanthology.org/2020.emnlp-main.550/}{Dense Passage Retrieval for Open-Domain Question Answering}. EMNLP, 2020.
+\bibitem{rrf} Cormack, Clarke, and B\"uttcher. \href{https://doi.org/10.1145/1571941.1572114}{Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods}. SIGIR, 2009.
+\bibitem{qasper} Dasigi et al. \href{https://aclanthology.org/2021.naacl-main.365/}{A Dataset of Information-Seeking Questions and Answers Anchored in Research Papers}. NAACL, 2021.
+\bibitem{litsearch} \href{https://arxiv.org/abs/2407.18940}{LitSearch: A Retrieval Benchmark for Scientific Literature Search}. 2024.
+\bibitem{acl} Association for Computational Linguistics. \href{https://aclanthology.org/}{ACL Anthology}.
+\end{thebibliography}
+\end{document}
