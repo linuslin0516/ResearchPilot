@@ -17,7 +17,7 @@ K1 = 20
 K2 = 5
 PASSAGE_LIMIT = 24
 FULLTEXT_DEPTHS = (100, 200, 400)
-PAPER_MODES = ("traditional-48", "traditional", "adaptive-v2", "traditional-v1", "adaptive", "adaptive-hybrid")
+PAPER_MODES = ("traditional-48-focused","traditional-48", "traditional", "adaptive-v2", "traditional-v1", "adaptive", "adaptive-hybrid")
 HYBRID_DEPTH = 100
 KEYWORD = re.compile(r"[\w]+(?:[-.][\w]+)*")
 ABSTRACT_THRESHOLD = 0.55  # Provisional; calibrate on the fixed corpus before evaluating.
@@ -295,9 +295,16 @@ class PaperRetriever:
                                     "all_chunk_rerank": perf_counter() - recalled}}
         return [self.evidence(h) for _, h in selected], trace
 
+    @cached_property
+    def focused_recall(self):
+        from researchpilot.optimized48 import FocusedRecall
+        return FocusedRecall(self)
+
     def retrieve(self, question, mode, paper_id=None, compare=False):
         if mode not in PAPER_MODES:
             raise ValueError(f"Unknown comparison mode: {mode}")
+        if mode == "traditional-48-focused":
+            return self.focused_recall.retrieve(question, paper_id)
         start = perf_counter()
         vector = self.fulltext.encode_query(question)
         if mode == "traditional-48":

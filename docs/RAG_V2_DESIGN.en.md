@@ -5,6 +5,18 @@
 December 5, 2026. The user approved implementation and merging into Michael with a revised recall contract: **body dense and title/abstract BM25 are mandatory; abstract dense is optional and defaults off.** The code is merged into Michael but has not been deployed. Functional acceptance does not establish a quality improvement.
 
 
+
+## Focused 48→24 recall and one itemized answer
+
+Entry: `scripts/traditional_48_focused_rag.py`, mode `traditional-48-focused`. Preserve `traditional-48` as the baseline. See the Chinese specification for the full flowchart and parameter details.
+
+Resolve up to four unique method title groups from corpus title prefixes/initialisms, abstract self-introductions and GitHub project slugs. Ambiguous title groups remain unresolved. Split literal question fragments into up to six subqueries without LLM calls or evaluation labels. Merge original hybrid recall with scoped dense/body BM25 (12 positive hits per route per subquery) and global subquery dense (12 hits). Scope includes resolved paper aliases and up to twelve initial candidate papers; explicit paper_id disables global fallback.
+
+Deduplicate only identical whitespace-normalized text within a normalized title, preserving source IDs. RRF fusion prioritizes up to two candidates per facet and three query-matching candidates per resolved method, capped at 48. Score each once with its strongest retrieval subquery plus the original question (same CPU CrossEncoder, batches of 32, 512-token pair limit). For scores >=0.5 prioritize facet/entity coverage, then fill by score to 24. Preserve that order through 4096-token packing. Labels mark matched method papers or unverified attribution, not semantic support guarantees.
+
+A uses focused retrieval with the old answer prompt. B uses identical packed evidence and a single itemized answer prompt emphasizing exact values, method/experiment attribution, per-part citations and partial insufficiency. No LLM planner/audit. Both use 4096 evidence tokens, 1024 output tokens, temperature 0.2. Retrieve once per question, alternate AB generation order and check packed evidence hashes. Report shared retrieval time plus each arm's measured answer/packing time; this is not independently rerun retrieval timing, and cache effects remain. The 14 prior failures are diagnostic development data.
+
+
 ## Separate Traditional 48→24 entry point
 
 `python scripts/traditional_48_rag.py "QUESTION" --dataset data-v2 --index-root PATH`

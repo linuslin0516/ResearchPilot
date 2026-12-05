@@ -54,7 +54,17 @@ class Generator:
                 break
         return blocks, sources
 
-    def answer(self, question, candidates, evidence_budget=2048):
+    def answer(self, question, candidates, evidence_budget=2048, *, requirements=None):
+        extra = (" Answer each requested part explicitly, using a numbered list or comparison table. "
+                 "Preserve exact dates, quantities, units and experimental scope when supplied. "
+                 "Distinguish the original named method from later variants and reproduction settings. "
+                 "Metadata method matches identify a paper, not proof that every sentence describes that method. "
+                 "For each part, cite matching evidence or state the specific missing information. "
+                 "Do not omit supported parts because other parts lack evidence. "
+                 "Avoid contradictory claims and unsolicited formulas or implementation details. "
+                 "The requirements below are literal query fragments, not facts or answer keys."
+                 ) if requirements is not None else ""
+        checklist = ("\nRequested parts: " + json.dumps(requirements, ensure_ascii=False)) if requirements is not None else ""
         def messages(blocks):
             return [
                 {"role": "system", "content": (
@@ -63,9 +73,9 @@ class Generator:
                     "Cite each factual claim using the supplied [E1]-style IDs. "
                     "If evidence is insufficient, say what cannot be established. "
                     "Never invent a source or an ID. If none of the evidence supports an answer, "
-                    f"respond exactly: {NO_EVIDENCE}"
+                    f"respond exactly: {NO_EVIDENCE}" + extra
                 )},
-                {"role": "user", "content": f"Question: {question}\n\nEvidence:\n" + "\n\n".join(blocks)},
+                {"role": "user", "content": f"Question: {question}{checklist}\n\nEvidence:\n" + "\n\n".join(blocks)},
             ]
 
         blocks, sources = self.pack(candidates, evidence_budget)
@@ -174,7 +184,7 @@ def run_cli(mode, allow_baseline=False):
     parser.add_argument("--index-root", type=Path,
                         default=os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")))
     parser.add_argument("--dataset", choices=DATASETS, default=os.getenv("RAG_DATASET", "data-v1"))
-    parser.add_argument("--k1", type=int, default=48 if mode == "traditional-48" else os.getenv("RAG_K1", str(K1)),
+    parser.add_argument("--k1", type=int, default=48 if mode in ("traditional-48", "traditional-48-focused") else os.getenv("RAG_K1", str(K1)),
                         help="traditional-48 requires 48; other modes use their configured K1")
     parser.add_argument("--k2", type=int, default=os.getenv("RAG_K2", "10" if mode in (
         "traditional", "adaptive-v2") else str(K2)))
@@ -193,7 +203,7 @@ def run_cli(mode, allow_baseline=False):
     args = parser.parse_args()
     if not 1 <= args.evidence_budget <= 4096:
         parser.error("evidence budget must be between 1 and 4096")
-    if mode == "traditional-48" and args.k1 != 48:
+    if mode in ("traditional-48", "traditional-48-focused") and args.k1 != 48:
         parser.error("traditional-48 uses exactly 48 first-stage chunk candidates")
     question = args.question.strip()
     if not question:
@@ -224,7 +234,8 @@ def run_cli(mode, allow_baseline=False):
                 return 0
             candidates, trace = retriever.retrieve(question, mode, paper_id, args.compare)
         started = perf_counter()
-        result = Generator().answer(question, candidates, evidence_budget=args.evidence_budget)
+        result = Generator().answer(question, candidates, evidence_budget=args.evidence_budget,
+                                    requirements=trace.get("requirements") if mode == "traditional-48-focused" else None)
         trace["timing_seconds"]["generation_with_packing"] = perf_counter() - started
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         print(f"ResearchPilot: {exc}", file=sys.stderr)

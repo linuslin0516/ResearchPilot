@@ -53,6 +53,46 @@ class FixturePipeline(AdaptivePipeline):
 
 
 class Contracts(unittest.TestCase):
+    def test_focused_recall_alias_dedup_and_scope(self):
+        import pandas as pd
+        from researchpilot.optimized48 import FocusedRecall
+        rows = [evidence("Training uses a batch of images.",chunk="p#0") |
+                {"title":"A Simple Framework", "paper_id":"p"},
+                evidence("Training uses a batch of images.",chunk="alias#0") |
+                {"title":"A SIMPLE FRAMEWORK", "paper_id":"alias"}]
+        rows += [evidence("Other evidence " + str(i),chunk=f"x#{i}") |
+                 {"title":"Other paper", "paper_id":"x"} for i in range(60)]
+        meta = pd.DataFrame(rows)
+        def search(v, scope=None, k=12, **kw):
+            return [h for h in rows if scope is None or h['paper_id'] in scope][:k]
+        scorer = SimpleNamespace(predict=lambda pairs,**kw:[.9]*len(pairs))
+        r = SimpleNamespace(paper_key='paper_id', dataset='data-v2',
+            abstract_metadata=pd.DataFrame([
+                {'paper_id':'p','title':'A Simple Framework','abstract':'This paper presents SimCLR: a framework.'},
+                {'paper_id':'alias','title':'A SIMPLE FRAMEWORK','abstract':'This paper presents SimCLR: a framework.'}]),
+            fulltext=SimpleNamespace(meta=meta,encode_query=lambda q:None,search_vector=search,has=lambda p:False),
+            traditional_chunks=lambda *a,**kw:(rows[:48],{}),reranker=scorer,evidence=lambda h:dict(h),paper_metadata={})
+        f=FocusedRecall(r)
+        self.assertEqual(set(f.resolve('Describe SimCLR training.')[0]['paper_ids']),{'p','alias'})
+        hits,trace=f.retrieve('Describe SimCLR training and batch size.')
+        self.assertLessEqual(trace['reranked_chunk_count'],48)
+        self.assertLessEqual(len(hits),24)
+        duplicate=next(h for h in trace['seed_candidates'] if h['paper_id']=='p')
+        self.assertEqual(len(duplicate['duplicate_sources']),2)
+        self.assertEqual(f.retrieve('Describe SimCLR.',paper_id='absent')[0],[])
+
+    def test_itemized_answer_preserves_evidence_and_one_call(self):
+        plain=FakeGenerator([('128. [E1]','stop')])
+        item=FakeGenerator([('1. 128. [E1]','stop')])
+        a=plain.answer('What batch size?', [evidence()],evidence_budget=4096)
+        b=item.answer('What batch size?', [evidence()],evidence_budget=4096,requirements=['What batch size?'])
+        self.assertEqual(len(plain.requests),1)
+        self.assertEqual(len(item.requests),1)
+        self.assertEqual(a['candidate_evidence_ids'],b['candidate_evidence_ids'])
+        self.assertEqual(plain.requests[0]['messages'][-1]['content'].split('Evidence:')[1],
+                         item.requests[0]['messages'][-1]['content'].split('Evidence:')[1])
+        self.assertIn('exact dates', item.requests[0]['messages'][0]['content'])
+
     def test_traditional48_reranks_only_seed_chunks(self):
         from unittest.mock import Mock
         r = object.__new__(PaperRetriever)
