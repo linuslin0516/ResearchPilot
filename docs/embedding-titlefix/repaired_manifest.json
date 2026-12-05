@@ -1,0 +1,41 @@
+{
+  "version": "data-v2-titlefix-1606-09375-v1",
+  "assets": [
+    {
+      "name": "corpus_verification.json",
+      "bytes": 147,
+      "sha256": "0f6106d571496e523339a59304e75add47ba967599dfdd712073cedeb0452d8c"
+    },
+    {
+      "name": "papers_abstracts_titlefix_v1.tar.gz",
+      "bytes": 26292584,
+      "sha256": "29d140fb013ff4f5f27f56223fdce3b09e4d65a09c0ec5d6db47aa08c22169af"
+    },
+    {
+      "name": "papers_fulltext_192_titlefix_v1.tar.gz",
+      "bytes": 1247381523,
+      "sha256": "be1a3bef2116546f23b4b15ea2664825a587b56662ad25d2cbb5e027bb0c9886"
+    },
+    {
+      "name": "papers_fulltext_384_titlefix_v1.tar.gz",
+      "bytes": 785956813,
+      "sha256": "36fb49eef8780814022343dd1a650efe5dfffbe031ebf64d4b823084c6f2c0a0"
+    },
+    {
+      "name": "papers_titlefix_1606_09375.jsonl.gz",
+      "bytes": 127641124,
+      "sha256": "401ecb207ef986d137f81f2b477a29ca80a96a008648212e1c7a5b45a585915c"
+    },
+    {
+      "name": "repair_report.json",
+      "bytes": 15289,
+      "sha256": "da47081661d02a2b28a413daa5642cd78199b94955e9fbca4b1763b97acc7dfd"
+    },
+    {
+      "name": "title_correction.json",
+      "bytes": 484,
+      "sha256": "22cd23494cc0a09ce39be804cc94599d0e2a9645f6f115cf31185efa0a5a8e94"
+    }
+  ],
+  "original_192_abstracts_and_corpus_release": "https://github.com/linuslin0516/ResearchPilot/releases/tag/data-v2"
+}

@@ -1,0 +1,11 @@
+{
+  "version": "data-v2-section384-original-v1",
+  "assets": [
+    {
+      "name": "papers_fulltext_384_original_v1.tar.gz",
+      "bytes": 786065365,
+      "sha256": "bf840addf0d5e9f829011f4b6a34c3edbb8df7e093eacb6bc14621a0cf12aca9"
+    }
+  ],
+  "original_192_abstracts_and_corpus_release": "https://github.com/linuslin0516/ResearchPilot/releases/tag/data-v2"
+}
