@@ -178,6 +178,24 @@ architecture guides above for defaults and the evaluation protocol.
 
 ### Select the data-v2 corpus
 
+On the `Michael` branch, the three original **data-v2** archives are tracked
+under [data/releases/data-v2](data/releases/data-v2) using Git LFS. Install
+[Git LFS](https://git-lfs.com/) before checking out the data, then run from the
+repository root:
+
+```bash
+git lfs install
+git lfs pull --include="data/releases/data-v2/**"
+mkdir -p data/vectordb data/processed
+tar -xzf data/releases/data-v2/papers_abstracts.tar.gz -C data/vectordb
+tar -xzf data/releases/data-v2/papers_fulltext.tar.gz -C data/vectordb
+cp data/releases/data-v2/papers.jsonl.gz data/processed/
+```
+
+The archives match the original Release and contain the 192-token corpus.
+The compressed originals stay under `data/releases/data-v2`; the app loads
+the extracted indexes from `data/vectordb`.
+
 Traditional, Adaptive, and Adaptive Hybrid can use the **data-v2 192-token**
 release. Extract `papers_abstracts` and `papers_fulltext` as shown above. In the
 app select **data-v2**, or use `--dataset data-v2` on the command line:
