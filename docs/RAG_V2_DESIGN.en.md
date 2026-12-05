@@ -2,7 +2,7 @@
 
 [Detailed Chinese specification and diagrams](RAG_V2_DESIGN.zh-CN.md) · [Historical V1 architecture](RAG_ARCHITECTURE.en.md)
 
-December 5, 2026. The user approved implementation with a revised recall contract: **body dense and title/abstract BM25 are mandatory; abstract dense is optional and defaults off.** This branch is not merged into Michael or deployed. Functional acceptance does not establish a quality improvement.
+December 5, 2026. The user approved implementation and merging into Michael with a revised recall contract: **body dense and title/abstract BM25 are mandatory; abstract dense is optional and defaults off.** The code is merged into Michael but has not been deployed. Functional acceptance does not establish a quality improvement.
 
 ## Two pipelines
 
