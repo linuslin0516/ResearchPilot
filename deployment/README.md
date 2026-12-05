@@ -56,3 +56,11 @@ PYTHONPATH=backend python -m unittest discover -s tests -v
 ```
 
 On PowerShell use `$env:PYTHONPATH=(Resolve-Path backend).Path` before the unittest command. Tests use fixtures, no benchmark generation. See [architecture](docs/ARCHITECTURE.zh-CN.md), [assets](docs/ASSETS.md), and [validation](docs/VALIDATION.md).
+
+## Manual fallback: Traditional 48→24
+
+The [Traditional 48→24 CLI](fallbacks/traditional_48_rag.py) uses hybrid retrieval for up to 48 chunks, cross-encoder reranking for up to 24 chunks, and one Qwen generation with a 4,096-token evidence budget. Run it manually from the repository root with the exploration environment, matching indexes, and a configured Qwen endpoint.
+
+```bash
+python deployment/fallbacks/traditional_48_rag.py "QUESTION" --dataset data-v2 --index-root PATH
+```

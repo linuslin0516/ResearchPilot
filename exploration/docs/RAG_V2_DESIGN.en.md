@@ -19,7 +19,7 @@ A uses focused retrieval with the old answer prompt. B uses identical packed evi
 
 ## Separate Traditional 48→24 entry point
 
-`python scripts/traditional_48_rag.py "QUESTION" --dataset data-v2 --index-root PATH`
+`python deployment/fallbacks/traditional_48_rag.py "QUESTION" --dataset data-v2 --index-root PATH`
 
 ```mermaid
 flowchart LR

@@ -76,7 +76,7 @@
   "scripts/package_embedding_titlefix.py": "exploration/data_pipeline/scripts/package_embedding_titlefix.py",
   "scripts/repair_embedding_title.py": "exploration/data_pipeline/scripts/repair_embedding_title.py",
   "scripts/traditional_48_focused_rag.py": "exploration/data_pipeline/scripts/traditional_48_focused_rag.py",
-  "scripts/traditional_48_rag.py": "exploration/data_pipeline/scripts/traditional_48_rag.py",
+  "scripts/traditional_48_rag.py": "deployment/fallbacks/traditional_48_rag.py",
   "scripts/traditional_rag.py": "exploration/data_pipeline/scripts/traditional_rag.py",
   "scripts/traditional_v1_rag.py": "exploration/data_pipeline/scripts/traditional_v1_rag.py",
   "tests/test_rag_v2.py": "exploration/evaluation/tests/test_rag_v2.py"

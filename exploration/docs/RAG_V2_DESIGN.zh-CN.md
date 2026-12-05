@@ -35,7 +35,7 @@ A/B测试：A使用优化召回＋原单次回答提示；B使用完全相同证
 
 ## 新增独立入口：Traditional 48→24
 
-`python scripts/traditional_48_rag.py "问题" --dataset data-v2 --index-root PATH`
+`python deployment/fallbacks/traditional_48_rag.py "问题" --dataset data-v2 --index-root PATH`
 
 ```mermaid
 flowchart LR
