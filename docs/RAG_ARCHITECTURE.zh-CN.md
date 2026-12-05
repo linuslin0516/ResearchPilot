@@ -2,6 +2,8 @@
 
 [English version](RAG_ARCHITECTURE.en.md)
 
+> 后续方案：[Adaptive / Hybrid V2 设计与架构图](RAG_V2_DESIGN.zh-CN.md)（待确认、未实现）。本文继续描述现有实现。
+
 第一版在 RTX 3080 主机上使用两级向量检索。先从 ACL Anthology 找论文，再到已有正文索引找段落。自托管的千问依据选中的证据生成回答，用户可以点击引用看模型实际收到的原文。
 
 > 三种对照模式均支持 data-v2 的 10,679 篇论文和 192-token 正文索引。页面选择 **data-v2**，或在脚本中传入 `--dataset data-v2`。请参阅 [data-v2 接入说明](../README.md#select-the-data-v2-corpus)。原有基础版继续使用 data-v1。

@@ -2,6 +2,8 @@
 
 [中文版](RAG_ARCHITECTURE.zh-CN.md)
 
+> Proposed next version: [Adaptive / Hybrid V2 design](RAG_V2_DESIGN.en.md) (awaiting approval, not implemented). This page continues to describe the existing implementation.
+
 The first release runs two-stage vector retrieval on the RTX 3080 host. It finds papers in ACL Anthology, then retrieves passages from the existing full-text index. A self-hosted Qwen model answers from the selected evidence. Users can click a citation to see the exact text supplied to the model.
 
 > The 10,679-paper data-v2 192 corpus is supported by all three comparison modes. Select **data-v2** in the app or pass `--dataset data-v2` to the scripts. See the [data-v2 setup](../README.md#select-the-data-v2-corpus). The original baseline remains on data-v1.
