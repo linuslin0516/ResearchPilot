@@ -1,0 +1,27 @@
+[
+  {
+    "id": "N01",
+    "label": "BERT · Token masking",
+    "question": "In BERT pre-training, what fraction of token positions is selected for prediction, and how are those selected tokens replaced?"
+  },
+  {
+    "id": "N03",
+    "label": "CLIP · Training data and settings",
+    "question": "What is the size of CLIP's WIT training dataset, and what minibatch size and number of epochs are reported?"
+  },
+  {
+    "id": "N26",
+    "label": "BYOL · Training configuration",
+    "question": "For BYOL's main training setup, what are the training epochs, batch size, TPU core count, and initial target-network EMA coefficient?"
+  },
+  {
+    "id": "N09",
+    "label": "T5 · Denoising objective",
+    "question": "Describe T5's baseline denoising objective: how much text is dropped, how are consecutive dropped tokens represented, and what is the target?"
+  },
+  {
+    "id": "N49",
+    "label": "LoRA vs DistilBERT · Efficiency",
+    "question": "Contrast LoRA and DistilBERT: how do they reduce the resources needed for adaptation or inference, and what happens to the original model parameters or layers?"
+  }
+]
