@@ -1,6 +1,14 @@
+[English](RAG_V2_ACCEPTANCE_2026-12-05.en.md) | [简体中文](RAG_V2_ACCEPTANCE_2026-12-05.md)
+
+> 历史探索文档：状态、结果及旧路径按记录时点保留。当前部署请参阅[部署指南](../../deployment/README.zh-CN.md)。
+
+<a id="rag-v2-functional-acceptance-record--functional-acceptance"></a>
+
 # RAG V2 功能验收记录 / Functional acceptance
 
 2026-12-05，`codex/rag-v2-design` 分支，基于 Michael `f76a18e`。本记录是实现验收，不是新一轮 50 题质量评测，不报告准确率涨幅。旧 150 份回答和原评分未改动。
+
+<a id="verified"></a>
 
 ## 已验证
 
@@ -9,6 +17,8 @@
 - Streamlit AppTest 默认页面无异常；默认模式为 `traditional`，**Include abstract semantic search** 默认 false。只测试页面，不部署服务、不提交检索。沙箱中的第一次 UI 测试挂起并被终止，允许本地运行后的有超时测试通过。
 - 使用现有 10,679 篇论文、419,133 个 `section-384-hdremb` 正文向量和真实本机 Qwen，运行 Traditional、新 Adaptive V2，以及摘要 dense 开启后的检索检查。确认必选两路均有候选，默认关闭时没有初始化摘要向量索引。
 - 对 V2 的每一块实际输入证据，逐一核对索引中对应 paper_id/chunk_id 的原文字符窗口和原始 chunk SHA-256。所有窗口一致，未修改索引。
+
+<a id="real-check-conditions-and-results"></a>
 
 ## 真实检查条件和结果
 
@@ -30,6 +40,8 @@
 
 两组最终答案均给出 batch size 128、BM25 负样本。V2 的关键引用来自 Re2G 对 DPR 的描述，而非已识别的原 DPR 论文，因此归属检查保持不确定并触发修订，最终状态仍是部分/证据不足。不能把这个状态改成成功来美化结果，也不能把缺少原始来源等同于答案必错。
 
+<a id="issues-found-and-fixed"></a>
+
 ## 发现并修正的问题
 
 首轮功能检查虽然满足预算和来源窗口约束，新 RAG 却把后续工作的训练设置误归给原 DPR；Qwen 审核也误判为已回答。此后增加了：
@@ -39,6 +51,8 @@
 3. 子问评分使用各自检索到的候选次序，避免所有子问只检查原问题排名最靠前的几段。
 
 这些修正后重新运行了同一功能检查。首轮输出保留在本地 `data/raw/rag-v2-acceptance/live.json`，修正后输出为 `live-final.json`；两份均未作为正式测试集指标。上线前仍需验证开放问题、更多方法别名、跨论文问题、同一论文不同实验和冲突证据。
+
+<a id="reproduction-and-outputs"></a>
 
 ## 复现与产物
 

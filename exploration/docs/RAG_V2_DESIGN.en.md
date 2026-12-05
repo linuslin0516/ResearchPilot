@@ -1,3 +1,7 @@
+[English](RAG_V2_DESIGN.en.md) | [简体中文](RAG_V2_DESIGN.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # Traditional Hybrid and Adaptive V2: implementation
 
 [Detailed Chinese specification and diagrams](RAG_V2_DESIGN.zh-CN.md) · [Historical V1 architecture](RAG_ARCHITECTURE.en.md)
@@ -7,6 +11,20 @@ December 5, 2026. The user approved implementation and merging into Michael with
 
 
 ## Focused 48→24 recall and one itemized answer
+
+```mermaid
+flowchart TD
+    Q[User question] --> M[Identify methods from corpus titles, abstracts and project links]
+    Q --> S[Rule-based split into at most 6 explicit subquestions]
+    M --> R[Original hybrid recall plus subquery dense and scoped body BM25]
+    S --> R
+    R --> D[Deduplicate identical text under the same title across IDs]
+    D --> F[Facet and method coverage, at most 48 chunks]
+    F --> X[CrossEncoder, at most 48 pairs]
+    X --> T[Coverage-first selection above relevance threshold, at most 24 chunks]
+    T --> P[4096-token packing]
+    P --> G[One itemized answer, no LLM planning or audit]
+```
 
 Entry: `scripts/traditional_48_focused_rag.py`, mode `traditional-48-focused`. Preserve `traditional-48` as the baseline. See the Chinese specification for the full flowchart and parameter details.
 
@@ -66,6 +84,28 @@ Adaptive V2 continues to use mandatory body dense and title/abstract BM25 with o
 
 ## Bounded adaptive processing
 
+```mermaid
+flowchart TD
+    Q[Question] --> S[Plan up to 8 subquestions with one Qwen call]
+    S --> N[Conservatively resolve named method acronyms against corpus titles]
+    N --> R[Mandatory body dense and BM25; optional abstract dense]
+    R --> K[Fuse to K1 and rerank papers to K2]
+    K --> P[Retrieve for question and subquestions, protecting named papers]
+    P --> W[Traceable source windows, final reranking and deduplication]
+    W --> C[Facet-aware packing: at most 24 chunks and 4096 tokens]
+    C --> E[Check candidate support and budget gaps, not factual proof]
+    E --> T{Gap remains and retry unused?}
+    T -->|Yes: at most 2 targeted queries| R
+    T -->|No| G[Answer by subquestion and mark missing parts]
+    G --> A[One semantic audit with quote and citation-ID validation]
+    A --> V{Revision needed and allowance remains?}
+    V -->|Yes| X[One bounded revision without new retrieval]
+    V -->|No| O[Answer, sources and unverified or incomplete status]
+    X --> O
+```
+
+The retry counter is shared across the entire request and is never reset on re-entry. After retry, execution proceeds to answering regardless of sufficiency; revision cannot trigger retrieval. Failed calls already sent to the model also count toward the four-call limit. The system does not know the reference answer: it checks correspondence between question requirements, current evidence and the answer, and cannot guarantee detection of every implicit requirement.
+
 The planner proposes up to eight subquestions using only the user question, falling back to the unsplit question on invalid output. It never reads evaluation labels. Conservative corpus-title prefix/acronym matching may protect up to four clearly named papers in K1/K2. Ambiguous names are unresolved; this is not comprehensive entity linking. Directed passage retrieval inside resolved papers helps prevent later extensions from crowding out the named original method.
 
 Passage retrieval combines the original question and subquestions in round-robin order. The normal pool has at most 120 exact source windows. Reranking uses at most 512 input tokens per pair: query prefix 96, title/section prefix 48, source window 360 with stride 320. Normal paper/passage/subquestion comparisons are bounded by 40/120/80; retry work by 20/40/20, for a request maximum of 320 pairs.
@@ -88,7 +128,7 @@ The existing Streamlit app includes an unchecked **Include abstract semantic sea
 
 V2 returns packed_sources, chunk/source hashes, exact chunk-relative offsets, source spans when available, recall routes, entity resolution, evidence states, draft audit, prompt hashes, call durations, pair counts and explicit errors. reviewed_provisional is not a correctness certificate. Preserve unverified, partial_or_insufficient and incomplete statuses in clients.
 
-Run `python -m unittest discover -s tests -v` for offline contracts. `scripts/check_rag_v2.py --index-root PATH --output PATH` runs small read-only live acceptance, not an accuracy benchmark. See [acceptance record](RAG_V2_ACCEPTANCE_2026-12-05.md).
+Run `python -m unittest discover -s tests -v` for offline contracts. `scripts/check_rag_v2.py --index-root PATH --output PATH` runs small read-only live acceptance, not an accuracy benchmark. See [acceptance record](RAG_V2_ACCEPTANCE_2026-12-05.en.md).
 
 The existing 50 questions are development/regression data. A quality claim needs a held-out set, frozen data/model/settings, paired execution order and ablations separating recall, passage selection and answer checks. Measure correctness, completeness, fully correct rate, evidence precision/recall, extra errors and latency/cost. Runtime Qwen self-review is not the evaluation gold standard.
 

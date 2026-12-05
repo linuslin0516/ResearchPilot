@@ -1,3 +1,7 @@
+[English](MODELS.md) | [简体中文](MODELS.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # Local model playground
 
 All models use the same llama.cpp b12977 CUDA 12.4 runtime, loopback endpoint, 8192-token context, one slot, FP16 KV cache and Q4_K_M weights. Only one model is loaded at a time.

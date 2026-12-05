@@ -1,3 +1,5 @@
+[English](VALIDATION.md) | [简体中文](VALIDATION.zh-CN.md)
+
 # GCP acceptance — December 5, 2026
 
 Application revision: `c360f4dcedf93cb6d69c3b783eb9ee1692916f4f` on Michael. Cloud integration adds host/service configuration without changing the Group A retrieval, prompt or frontend code. Host: `researchpilot-judges`, `us-central1-c`, `g2-standard-8`, NVIDIA L4.

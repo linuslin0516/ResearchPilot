@@ -1,6 +1,28 @@
+[English](ARCHITECTURE.en.md) | [简体中文](ARCHITECTURE.zh-CN.md)
+
 # Final deployment architecture: Group A
 
 The deployment uses the focused retrieval implementation from `a0d5849` and the original single-answer prompt. Itemized Group B answers and historical Adaptive/Hybrid audit loops remain exploration code.
+
+```mermaid
+flowchart TD
+    Q[Question and optional paper_id] --> M[Corpus method localization and literal subqueries]
+    M --> D[Full-text dense recall]
+    M --> K[Title and abstract BM25]
+    M --> O[Optional abstract dense, off by default]
+    D --> S[Initial hybrid candidates and paper scope]
+    K --> S
+    O --> S
+    S --> F[Global subquery dense plus scoped dense and body BM25]
+    F --> U[Same-title identical-text deduplication and RRF]
+    U --> C[CrossEncoder reranking of at most 48 chunks]
+    C --> E[Facet and method coverage selection of at most 24 chunks]
+    E --> P[Ordered packing into 4096 evidence tokens]
+    P --> A[One Qwen answer using the original prompt]
+    A --> R[Answer and cited source text]
+```
+
+Method aliases come only from corpus titles, abstract self-descriptions and project names. Scoped keyword recall covers resolved papers and up to 12 initial candidate papers. Selection prioritizes subquestion and method coverage at the existing 0.5 threshold, then fills by score. Deduplication only merges whitespace-equivalent text under the same normalized title; it preserves differing numbers and negations. The shared `section-384-hdremb` assets are external, and optional abstract dense is explicitly exposed in both CLI and UI. The archived 14-question results explain the choice of A; they are not full-corpus or 50-question performance guarantees.
 
 Question → corpus-derived method localization and at most six literal question fragments → full-text dense + title/abstract BM25 + optional abstract dense (off) → scoped dense/body BM25 and global subquery dense → title-and-text deduplication/RRF → at most 48 CrossEncoder pairs → facet/entity-aware selection of at most 24 chunks → 4096-token evidence packing → one original-prompt Qwen answer with citations.
 

@@ -1,3 +1,7 @@
+[English](DATA.md) | [简体中文](DATA.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # ResearchPilot — Data & Vector DB
 
 Everything below is reproducible with the scripts in `scripts/` (run from the repo root, in order).

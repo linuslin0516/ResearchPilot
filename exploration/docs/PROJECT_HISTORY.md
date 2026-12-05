@@ -1,3 +1,7 @@
+[English](PROJECT_HISTORY.md) | [简体中文](PROJECT_HISTORY.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # ResearchPilot — Adaptive Agentic RAG over AI Research Papers
 
 CS 6120 NLP final project (Yen-Wei Lin, Chen-Yen Wu, Zhenyu Wang).
@@ -5,7 +9,7 @@ This repo contains the **data + vector DB** pipeline, a fixed two-stage RAG demo
 
 Details, numbers and the reasoning behind every data decision are in **[DATA.md](DATA.md)**.
 
-Latest RAG comparison: [36 paired questions, before/after answer quality and response time](../experiments/rag-v2-36-paired-2026-12-05/README.md). Stopped early at the user's request; summarizes 72 new answers; detailed responses and reviews remain local. This is not a completed 50-question benchmark.
+Latest RAG comparison: [36 paired questions, before/after answer quality and response time](../experiments/rag-v2-36-paired-2026-12-05/README.en.md). Stopped early at the user's request; summarizes 72 new answers; detailed responses and reviews remain local. This is not a completed 50-question benchmark.
 
 Local GPU model serving is available in **[deployment/local-llm](../local-llm/README.md)**, including reproducible installation, Qwen/Llama/DeepSeek switching, an English API client, and the [complete deployment log](../local-llm/DEPLOYMENT_LOG_2026-12-04.md). Model weights, credentials, and raw runtime logs are excluded from Git. The fixed Qwen RAG demo and clickable evidence citations passed [basic live acceptance on the RTX 3080](RAG_ACCEPTANCE_2026-12-04.md); formal answer-quality evaluation remains pending.
 
@@ -22,7 +26,7 @@ Local GPU model serving is available in **[deployment/local-llm](../local-llm/RE
 | Router training labels from QASPER | ✅ done (`data/processed/router_labels.csv`) |
 | Dense retrieval baseline on LitSearch | ✅ R@5 0.507 / R@20 0.665 / nDCG@10 0.449 |
 | Fixed two-stage retrieval + local Qwen generator + clickable evidence UI | ✅ basic live acceptance; [results and limits](RAG_ACCEPTANCE_2026-12-04.md) |
-| Traditional hybrid recall and bounded Adaptive V2, optional abstract dense | Implemented on this branch; [architecture and limits](RAG_V2_DESIGN.en.md), [acceptance](RAG_V2_ACCEPTANCE_2026-12-05.md) |
+| Traditional hybrid recall and bounded Adaptive V2, optional abstract dense | Implemented on this branch; [architecture and limits](RAG_V2_DESIGN.en.md), [acceptance](RAG_V2_ACCEPTANCE_2026-12-05.en.md) |
 | Router training, held-out quality evaluation, production deployment | Pending ([Handoff](#handoff-whats-next)); historical roadmap below must not be read as V2 acceptance |
 
 ## Setup

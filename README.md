@@ -1,3 +1,7 @@
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+[All bilingual reports and guides](reports/README.md)
+
 # ResearchPilot
 
 CS 6120 NLP final project (Yen-Wei Lin, Chen-Yen Wu, Zhenyu Wang).
@@ -10,7 +14,7 @@ CS 6120 NLP final project (Yen-Wei Lin, Chen-Yen Wu, Zhenyu Wang).
 | [exploration/](exploration/README.md) | Historical Traditional / Adaptive / Hybrid implementations, data pipelines, evaluation tools and reports |
 | [data/](deployment/docs/ASSETS.md) | Shared existing assets; runtime indexes and raw papers are external mounts, not duplicated into the deployment build |
 
-Start with the [deployment guide](deployment/README.md) and [final architecture](deployment/docs/ARCHITECTURE.zh-CN.md) ([English](deployment/docs/ARCHITECTURE.en.md)).
+Start with the [deployment guide](deployment/README.md) and [final architecture](deployment/docs/ARCHITECTURE.en.md) ([English](deployment/docs/ARCHITECTURE.en.md)).
 
 The deployment pipeline uses mandatory full-text dense and lexical recall, optional abstract dense (off by default), method localization, literal subqueries, scoped body keyword recall, deduplication, at most 48 CrossEncoder pairs, at most 24 evidence chunks, and a **4096-token evidence budget**. Generation uses the Group A prompt, one answer call and no LLM audit.
 

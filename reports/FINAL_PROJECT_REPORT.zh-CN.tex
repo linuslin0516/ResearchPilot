@@ -1,0 +1,106 @@
+\documentclass[11pt,letterpaper]{ctexart}
+\usepackage[margin=0.84in]{geometry}
+\usepackage{booktabs,tabularx,xcolor,fancyhdr,hyperref}
+\definecolor{ink}{HTML}{153D52}
+\hypersetup{colorlinks=true,linkcolor=ink,urlcolor=ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CS 6120 自然语言处理}
+\fancyhead[R]{\small ResearchPilot}
+\fancyfoot[R]{\thepage}
+\setlength{\headheight}{14pt}
+\newcommand{\repo}{https://github.com/linuslin0516/ResearchPilot}
+\newcommand{\branch}{https://github.com/linuslin0516/ResearchPilot/tree/Michael}
+\begin{document}
+{\color{ink}\Huge\bfseries ResearchPilot\par}
+\vspace{3pt}
+{\Large 面向NLP论文的有据问答\par}
+\vspace{7pt}
+Yen-Wei Lin、Chen-Yen Wu、Zhenyu Wang \hfill 2026年12月
+
+美国东北大学，Khoury计算机科学学院\\
+\href{\branch}{项目仓库与提交分支} \quad
+\href{https://researchpilot-34-71-254-105.sslip.io/}{GCP演示入口}
+
+\section{执行摘要与摘要}
+ResearchPilot基于10,679篇论文回答研究问题，并将回答中的陈述关联到支持段落和论文。我们比较传统混合检索与加入方法定位、字面子问和覆盖优先证据选择的聚焦检索。两条流程均使用自托管Qwen3-8B模型生成一次带引用的回答。在50道此前已用于开发的问题上进行配对评测，聚焦检索系统Group A完全答对33题，Traditional 48-to-24完全答对29题。本地评测机器上的平均响应时间分别为19.34秒和17.85秒。我们将Group A部署到Google Cloud，验证了公共浏览器访问、实时推理、引用跳转与重启恢复。原论文归属和回答完整性仍是重要的错误来源。
+
+\section{背景与相关工作}
+研究问题常要求精确的实验设置，或比较使用相似术语的两篇论文。只返回论文列表，仍需读者自行寻找支持段落。ResearchPilot让读者从生成答案直接访问这些段落。检索增强生成将检索文档与生成器结合\cite{rag}。稠密段落检索\cite{dpr}为语义搜索提供依据；精确术语和方法名称也需要词法检索。倒数排名融合\cite{rrf}可组合分数量纲不同的排名。CrossEncoder通过额外计算建立查询与段落的交互。QASPER\cite{qasper}提供论文内问题的证据标注，LitSearch\cite{litsearch}则单独评估论文检索。
+
+\section{方法}
+图\ref{fig:flow}展示生产请求路径。Group A首先根据语料标题保守解析方法别名，并从问题中生成最多六个字面片段。召回池结合全文BGE向量、标题/摘要BM25、限定范围的正文关键词匹配及子问召回。摘要向量搜索可选，默认关闭。候选文本去重后融合。BGE CrossEncoder最多评分48个候选对，选择器保留最多24个块，并优先覆盖不同问题方面及实体。用户给出明确论文标识符时，检索限制在指定论文内。
+
+Traditional 48-to-24将全库稠密段落命中与词法论文命中对应的最佳段落融合，使用原问题对最多48个候选评分，再按分数保留最多24个块。Group A同时协调修改多个检索环节，因此该对照测量的是整体效果。两组均使用原始单次回答提示，不使用规划器或第二次LLM审核调用。
+
+\newpage
+\begin{figure}[ht]
+\centering
+\setlength{\fboxsep}{7pt}
+\begin{tabular}{c}
+\fcolorbox{ink}{white}{公共Streamlit界面 $\rightarrow$ 问题或论文ID}\\[4pt]
+$\downarrow$\\[4pt]
+\fcolorbox{ink}{white}{方法定位 $\rightarrow$ 混合与子问召回 $\rightarrow$ 排名融合}\\[4pt]
+$\downarrow$\\[4pt]
+\fcolorbox{ink}{white}{CPU CrossEncoder $\rightarrow$ 最多24块 $\rightarrow$ 4,096-token证据装填}\\[4pt]
+$\downarrow$\\[4pt]
+\fcolorbox{ink}{white}{GPU私有Qwen $\rightarrow$ 引用校验 $\rightarrow$ 段落与论文链接}
+\end{tabular}
+\caption{Group A系统图。Nginx提供公共HTTPS入口，Streamlit与llama.cpp在GCP主机内部通信。}
+\label{fig:flow}
+\end{figure}
+
+\textbf{推理与部署。} 每次请求的证据（包括编号和标题）用Qwen tokenizer计数。4,096-token预算可能只容纳少于24个块。上下文为8,192 tokens，输出上限1,024，温度0.2，关闭推理模式。检索使用BGE-base-en-v1.5和bge-reranker-base。浏览器与命令行共享Python服务。GCP采用Docker应用，并在NVIDIA L4上运行私有llama.cpp服务及Qwen3-8B Q4\_K\_M。运行验证包括真实VM重置及随后的一次实时问答。
+
+\textbf{复现。} \href{\repo/blob/Michael/deployment/README.zh-CN.md}{部署指南}提供原生和Docker启动、资产检查与CLI说明。\href{\repo/blob/Michael/deployment/cloud/README.zh-CN.md}{GCP运行手册}记录模型身份、云端配置与启动步骤。\href{\repo/blob/Michael/deployment/docs/ASSETS.zh-CN.md}{资产指南}说明挂载布局与哈希。精确匹配的原版384文件从对应工作区传输，已验证的云端运行使用这些文件。尚未独立验证未登录评审者能否下载原版384。后续标题修复版是不同快照。
+
+\section{数据与数据分析}
+项目最初导入ACL Anthology元数据\cite{acl}，并通过独立脚本整理全文和基准来源。预处理历史、来源、快照发布及估计记录在\href{\repo/blob/Michael/exploration/docs/DATA.zh-CN.md}{数据指南}中。历史ACL快照的136,547条论文记录中，85,214条有摘要；较早论文的摘要覆盖明显更低，因此仅用摘要无法可靠回答历史论文的详细问题。QASPER中约15\%的有证据问题引用表格或图片，这促使我们保留图表说明作为检索单位。
+
+验收所用data-v2快照包含10,679条论文记录，每条记录对应一个摘要向量，以及419,133个全文向量（平均每篇约39块）。768维FAISS索引与Parquet元数据将命中映射到论文ID、块ID、标题、章节和证据。384-token章节切分保留段落与章节边界，对长段使用48-token重叠窗口，将标题和章节前缀与正文一起编码，并保留正文作为引用证据。即使论文存在于其他地方，语料选择和抽取仍限制系统可回答的范围。
+
+\newpage
+\section{结果与评估}
+历史QASPER证据实验评估了1,278道证据可匹配的问题，其中367道为多段题。1,024-token预算下，逐段和section-192检索的整体平均覆盖率分别为66.12\%和65.61\%，多段覆盖率为56.93\%和58.16\%。2,048-token预算下，整体升至81.72\%和80.80\%，多段升至73.73\%和75.26\%。这些实验假定已知正确来源论文。独立LitSearch稠密基线的R@5为0.507，R@20为0.665，nDCG@10为0.449。
+
+\textbf{块大小的取舍。} 独立QASPER受控重建在4,096-token预算下比较192和384的章节目标大小，两者长段重叠均为48 tokens。整体覆盖率从93.76\%升至94.57\%，标注证据token密度从5.53\%降至5.33\%。另一轮预算扫描中，逐段、section-192及邻段扩展在4,096 tokens下的整体覆盖率分别为94.38\%、93.84\%和94.11\%。50题基准固定使用384索引，因此没有隔离块大小对生产答案质量的影响。
+
+\textbf{配对答案评估。} 本地RTX 3080实验让两系统回答同样50题，预热后独立检索并交替运行顺序。冻结评分标准每组包含182个要点，完全正确得1分，部分正确得0.5分。已尝试要点正确性排除遗漏。完整性先按每题全部必答点计算，再对所有题等权平均。完全答对要求每个要点正确且无实质附加错误。引用支持单独检查检索文本是否在语义上支持已回答要点。耗时为每次预热后请求的端到端时间。
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+指标 & Group A & Traditional 48-to-24\\
+\midrule
+已尝试要点正确性 & 93.06\% & 91.77\%\\
+宏平均完整性 & 89.82\% & 82.56\%\\
+完全答对 & 33/50 (66\%) & 29/50 (58\%)\\
+已答要点引用支持 & 89.31\% & 88.61\%\\
+全对且要点引用充分 & 31/50 & 26/50\\
+平均 / P95响应时间（秒） & 19.34 / 22.69 & 17.85 / 21.67\\
+技术失败 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Group A遗漏9个要点，Traditional遗漏24个。两组均全对24题，Group A另有9题全对，Traditional另有5题全对。Group A回答了一道Traditional拒答的BYOL设置题。两组都检索到相关LoRA段落，却仍遗漏LayerNorm和bias细节。在Transformer位置编码题上，Traditional正确归属原始结论，而Group A混入后续BERT分析。这些例子区分了检索改善、生成遗漏与归属错误。
+
+两组在相同采样设置下各运行一次，题目来自20篇论文的目的抽样。问题此前已参与开发，评分由助手协助完成，未进行独立人工盲审。两处边界判分均放宽时，Traditional全对率升至62\%。观察差异只描述本基准，不能证明统计显著性或新问题群体上的性能。\href{\repo/blob/Michael/reports/TEST_REPORT.zh-CN.md}{配套测试报告}记录协议、历史实验和详细审计的来源。
+
+\newpage
+\textbf{云端验收。} GCP外部浏览器测试实时生成BERT和LoRA回答，分别耗时39.52和48.54秒；后者发生在VM重置之后。这些时间包含初始化影响，且机器不同于配对评测。BERT引用可跳到证据和对应论文。语料外的生产成本问题得到证据不足回答，而CLIP回答把后续论文用于支持原方法细节。因此已部署系统支持引用检查，但仍有语义归属限制。\href{\repo/blob/Michael/deployment/cloud/VALIDATION.zh-CN.md}{云端验收记录}保存了检查与计时。
+
+\section{结论与后续工作}
+聚焦证据选择在配对回归实验中减少了遗漏，本地延迟增加较小。下一轮应使用未见问题、独立评分，并对配对差异给出置信区间。值得推进的工程工作包括测量各问题方面的证据覆盖、区分原始发现与后续复现、验证表格和公式抽取，以及在不损失引用质量的前提下降低CPU重排延迟。
+
+\begin{thebibliography}{9}\small
+\bibitem{rag} Lewis et al. \href{https://arxiv.org/abs/2005.11401}{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}. NeurIPS, 2020.
+\bibitem{dpr} Karpukhin et al. \href{https://aclanthology.org/2020.emnlp-main.550/}{Dense Passage Retrieval for Open-Domain Question Answering}. EMNLP, 2020.
+\bibitem{rrf} Cormack, Clarke, and B\"uttcher. \href{https://doi.org/10.1145/1571941.1572114}{Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods}. SIGIR, 2009.
+\bibitem{qasper} Dasigi et al. \href{https://aclanthology.org/2021.naacl-main.365/}{A Dataset of Information-Seeking Questions and Answers Anchored in Research Papers}. NAACL, 2021.
+\bibitem{litsearch} \href{https://arxiv.org/abs/2407.18940}{LitSearch: A Retrieval Benchmark for Scientific Literature Search}. 2024.
+\bibitem{acl} Association for Computational Linguistics. \href{https://aclanthology.org/}{ACL Anthology}.
+\end{thebibliography}
+\end{document}

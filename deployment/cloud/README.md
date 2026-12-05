@@ -1,3 +1,5 @@
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 # GCP judge demo: Group A + Qwen3-8B
 
 The complete application runs on GCP. A judge needs only a browser. No local GPU, university network, GitHub login, API key, or software installation is required. The selected model is the same Qwen3-8B Q4_K_M file used on the local RTX 3080; it is not Qwen3-14B.

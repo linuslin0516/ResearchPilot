@@ -1,3 +1,7 @@
+[English](EMBEDDING_TITLEFIX_1606_09375.md) | [简体中文](EMBEDDING_TITLEFIX_1606_09375.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # Embedding title repair: arXiv:1606.09375
 
 The title of one data-v2 paper contained 30,931 characters, including unrelated title text and a copy of paper content. BGE's 512-token truncation therefore discarded the useful passage content. This release corrects that title in separate copies of the 192, 384 and abstract indexes, recomputing only 94 affected vectors.

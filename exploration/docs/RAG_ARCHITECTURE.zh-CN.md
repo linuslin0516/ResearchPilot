@@ -1,3 +1,9 @@
+[English](RAG_ARCHITECTURE.en.md) | [简体中文](RAG_ARCHITECTURE.zh-CN.md)
+
+> 历史探索文档：状态、结果及旧路径按记录时点保留。当前部署请参阅[部署指南](../../deployment/README.zh-CN.md)。
+
+<a id="researchpilot-rag-historical-v1-architecture-and-implementation"></a>
+
 # ResearchPilot 基础 RAG：V1 历史架构与实现
 
 [English version](RAG_ARCHITECTURE.en.md)
@@ -6,13 +12,17 @@
 
 第一版在 RTX 3080 主机上使用两级向量检索。先从 ACL Anthology 找论文，再到已有正文索引找段落。自托管的千问依据选中的证据生成回答，用户可以点击引用看模型实际收到的原文。
 
-> 三种对照模式均支持 data-v2 的 10,679 篇论文和 192-token 正文索引。页面选择 **data-v2**，或在脚本中传入 `--dataset data-v2`。请参阅 [data-v2 接入说明](PROJECT_HISTORY.md#select-the-data-v2-corpus)。原有基础版继续使用 data-v1。
+> 三种对照模式均支持 data-v2 的 10,679 篇论文和 192-token 正文索引。页面选择 **data-v2**，或在脚本中传入 `--dataset data-v2`。请参阅 [data-v2 接入说明](PROJECT_HISTORY.zh-CN.md#select-the-data-v2-corpus)。原有基础版继续使用 data-v1。
+
+<a id="target-architecture-for-the-10000-paper-comparison"></a>
 
 ## 目标架构：同一万篇论文上的三种 RAG
 
 约 10,000 篇正文论文是这轮实验的固定语料。**Abstract 索引**只存这批论文中可用摘要的向量，一篇一条。**正文向量索引**存相同语料的正文块向量，一篇可有多条。两库共用 `paper_id`。开始评估前固定数据快照，记录有正文的论文数、摘要覆盖率和正文块数。当前 136,547 条的摘要索引仍用于下文的基础演示，正式对照时按这一万篇的论文 ID 限定范围。
 
 **K1** 是送入论文 reranker 的唯一论文数上限，**K2** 是重排后保留的论文数上限。Adaptive RAG 中，摘要贡献数与正文补充数相加，最多为 K1。正文块候选数另计。
+
+<a id="traditional-rag-with-full-text-retrieval"></a>
 
 ### 传统 RAG：从正文索引召回论文
 
@@ -28,6 +38,8 @@ flowchart TD
 ```
 
 按正文块向量相似度取候选，按 `paper_id` 去重，并用每篇最高分正文块排序。如果结果集中在少数论文，就扩大段落召回范围。传统方案全程只查正文索引。
+
+<a id="adaptive-rag-with-abstract-first-candidate-retrieval"></a>
 
 ### Adaptive RAG：摘要召回优先，用正文补足 K1
 
@@ -47,6 +59,8 @@ flowchart TD
 ```
 
 如果摘要通过 12 篇且 K1 为 20，正文补最多 8 篇不同论文。摘要通过 0 篇时，沿用传统方案的正文召回路径。两库仍凑不满时，就重排实际找到的候选。摘要足够凑齐 K1 时，跳过**全库正文召回**，仍会读取候选论文内的相关正文块，用于统一重排和最终证据选择。
+
+<a id="adaptive-hybrid-rag-with-keyword-and-semantic-abstract-ranking"></a>
 
 ### Adaptive Hybrid RAG：摘要关键词与语义排名融合
 
@@ -68,6 +82,8 @@ flowchart TD
 
 用 `python scripts/adaptive_hybrid_rag.py "你的问题" --k1 20 --k2 10` 运行。正式比较时，Traditional、Adaptive、Adaptive Hybrid 统一用同一组 K1/K2 与证据预算。Hybrid 和 Adaptive 的差异放在**第一轮候选召回**。除答案、引用和延迟外，逐题记录关键词是否带回语义检索遗漏的论文，以及是否因较弱的关键词匹配填满了候选池。各模式的召回精度仍须实测。
 
+<a id="suggested-parameters"></a>
+
 ### 参数建议
 
 | 参数 | 起步建议 | 调整依据 |
@@ -81,6 +97,8 @@ flowchart TD
 
 **建议首轮配置是 K1 = 20、K2 = 5。** 20 和 5 都按论文计数。100 个召回块和 24 个待装入证据的块属于不同阶段。
 
+<a id="controlled-comparison-and-acceptance-checks"></a>
+
 ### 公平对照与验收
 
 1. **固定共同条件。** 两组使用同一批约 10,000 篇论文、查询、BGE 模型与索引快照。统一 reranker 及其输入、K1/K2、段落排序、证据预算、千问版本、生成配置和引用要求。唯一主要变量是 K1 候选来自哪里。对照使用未指定论文的查询；已知论文的 QASPER 题可用于单测段落检索与回答。
@@ -93,6 +111,8 @@ flowchart TD
 
 `RAG_INDEX_ROOT` 可以指向另一个包含 `anthology_abstracts` 和 `arxiv_fulltext` 的索引目录。默认使用现有 `data/vectordb`。Adaptive 只从该正文索引包含的论文中查摘要；Traditional 只读取正文索引。因此现有缓存可用于联调，等新数据包到位再测固定约一万篇的正式语料。可用 `RAG_K1`、`RAG_K2` 和 `RAG_ABSTRACT_THRESHOLD` 调整，默认分别是 **20、5、0.55**。**0.55 是联调起点，正式实验需先校准。** 下面保留已运行的基础版架构和演示步骤。
 
+
+<a id="current-baseline-architecture"></a>
 
 ## 现有基础版架构
 
@@ -118,6 +138,8 @@ BGE 负责文字向量化，FAISS 负责相似度搜索，千问负责答案生�
 
 当前应用读取 [data-v1](https://github.com/linuslin0516/ResearchPilot/releases/tag/data-v1) 中的 `anthology_abstracts` 和 `arxiv_fulltext`。前者有 136,547 条论文向量，后者的发布说明记录了 13,232 个正文块。基础版从已缓存的正文检索。扩大覆盖率时，用相同模型与架构、匹配的 ACL ID 以及配套的索引和元数据替换数据包。
 
+<a id="current-parameters-and-evidence"></a>
+
 ## 参数与依据
 
 | 参数 | 当前值 | 原因 |
@@ -134,6 +156,8 @@ BGE 负责文字向量化，FAISS 负责相似度搜索，千问负责答案生�
 
 2,048-token 的依据来自既有 [QASPER 证据覆盖实验](https://github.com/linuslin0516/ResearchPilot/commit/3cb95c4)。章节分块在已知正确论文时，平均证据覆盖率从 1,024-token 条件的 65.61% 升到 80.80%。该实验的预算用 BGE tokenizer 计量，应用用 Qwen tokenizer。端到端的答案质量和引文支持率另行验证。
 
+<a id="implementation-and-code-locations"></a>
+
 ## 实现顺序与代码位置
 
 1. **载入数据。** [Retriever](../implementations/researchpilot/rag.py) 加载两个 FAISS 索引及 Parquet 元数据，检查索引行数与元数据行数一致。用户提供 ACL ID 时直接定位论文，其他情况执行论文级相似度检索。
@@ -141,10 +165,12 @@ BGE 负责文字向量化，FAISS 负责相似度搜索，千问负责答案生�
 3. **装配和生成。** [Generator](../implementations/researchpilot/rag.py) 按论文 ID 和文本去重，为实际入选的片段分配 `[E1]` 等编号。调用 llama.cpp 的模板和分词接口检查长度，再调用 `/v1/chat/completions`。
 4. **检查和展示引用。** [页面](../implementations/rag_app.py) 将答案中的有效编号链接到对应证据。证据区显示模型实际收到的文字、章节、ACL 论文链接以及适用的 arXiv 来源。编号校验检查引用能否定位，原文是否支持具体结论仍须人工核对。
 
+<a id="run-and-validate-on-the-rtx-3080-host"></a>
+
 ## 在 3080 上运行与验收
 
 1. 下载并解压预建索引。确认两个索引目录都有 `index.faiss`、`meta.parquet` 和 `config.json`。
-2. 按 [本机模型服务说明](../local-llm/README.md) 启动千问。检查 `http://127.0.0.1:8000/health` 和 `/v1/models`。
+2. 按 [本机模型服务说明](../local-llm/README.zh-CN.md) 启动千问。检查 `http://127.0.0.1:8000/health` 和 `/v1/models`。
 3. 安装仓库所需的检索依赖和 Streamlit。在仓库根目录运行：
 
    ```powershell

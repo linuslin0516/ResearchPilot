@@ -1,3 +1,7 @@
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../deployment/README.md) for the current application.
+
 # Exploration archive
 
 The deployed default is [Group A](../deployment/README.md). This directory preserves previous work; it is not imported by deployment.

@@ -1,3 +1,7 @@
+[English](RAG_V2_DESIGN.en.md) | [简体中文](RAG_V2_DESIGN.zh-CN.md)
+
+> 历史探索文档：状态、结果及旧路径按记录时点保留。当前部署请参阅[部署指南](../../deployment/README.zh-CN.md)。
+
 # Traditional Hybrid 与 Adaptive V2：架构及实现
 
 [English overview](RAG_V2_DESIGN.en.md) · [V1 历史架构](RAG_ARCHITECTURE.zh-CN.md)

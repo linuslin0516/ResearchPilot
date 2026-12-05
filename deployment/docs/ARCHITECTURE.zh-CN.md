@@ -1,3 +1,7 @@
+[English](ARCHITECTURE.en.md) | [简体中文](ARCHITECTURE.zh-CN.md)
+
+<a id="final-deployment-architecture-group-a"></a>
+
 # 最终部署架构：A组
 
 用户已选择A组。迁移自 `a0d5849` 的优化召回，生成保持原提示。B组逐项回答、Adaptive审核/补检索循环及历史Traditional均在探索目录保留，不是部署模式。
@@ -30,4 +34,6 @@ flowchart TD
 
 `backend/researchpilot/service.py`是唯一部署流程；`scripts/run_rag.py`与`frontend/app.py`共同调用它。`optimized48.py`保留实验实现；`fulltext.py`只读现有索引，已去除下载、转换和写索引路径。运行资产通过环境变量指定，不依赖仓库根目录或探索脚本。摘要Dense在CLI和界面均为显式可选，默认关闭。
 
-数据资产不随代码迁移。当前Git LFS标题修正版与A/B使用的原384资产有版本差异，见[资产说明](ASSETS.md)。本次未重新进行质量实验；归档14题结果只用于解释为何选择A组，不作为全库或50题效果保证。
+数据资产不随代码迁移。当前Git LFS标题修正版与A/B使用的原384资产有版本差异，见[资产说明](ASSETS.zh-CN.md)。本次未重新进行质量实验；归档14题结果只用于解释为何选择A组，不作为全库或50题效果保证。
+
+生成结果含未知引用编号或发生输出截断时，系统明确返回失败。仓库整理本身没有配置云基础设施；独立云端部署的验收状态见 `deployment/cloud/` 中的记录。

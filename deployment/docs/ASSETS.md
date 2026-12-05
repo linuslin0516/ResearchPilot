@@ -1,3 +1,5 @@
+[English](ASSETS.md) | [简体中文](ASSETS.zh-CN.md)
+
 # Runtime assets and provenance
 
 Required mounted layout (paths may be overridden):

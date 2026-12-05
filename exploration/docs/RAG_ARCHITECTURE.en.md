@@ -1,3 +1,7 @@
+[English](RAG_ARCHITECTURE.en.md) | [简体中文](RAG_ARCHITECTURE.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # ResearchPilot RAG: Historical V1 Architecture and Implementation
 
 [中文版](RAG_ARCHITECTURE.zh-CN.md)

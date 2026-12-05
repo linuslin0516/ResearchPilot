@@ -1,3 +1,5 @@
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 # Final deployment: Group A
 
 This directory can be copied out of the repository and run independently. It does not import `exploration/` or require data-building scripts. `backend/researchpilot/` contains the selected RAG; `frontend/app.py` is the existing Streamlit UI adapted to this one pipeline. There is no new REST API in this reorganization.
@@ -55,7 +57,7 @@ Container health checks only the web process, not corpus or model readiness. Run
 PYTHONPATH=backend python -m unittest discover -s tests -v
 ```
 
-On PowerShell use `$env:PYTHONPATH=(Resolve-Path backend).Path` before the unittest command. Tests use fixtures, no benchmark generation. See [architecture](docs/ARCHITECTURE.zh-CN.md), [assets](docs/ASSETS.md), and [validation](docs/VALIDATION.md).
+On PowerShell use `$env:PYTHONPATH=(Resolve-Path backend).Path` before the unittest command. Tests use fixtures, no benchmark generation. See [architecture](docs/ARCHITECTURE.en.md), [assets](docs/ASSETS.md), and [validation](docs/VALIDATION.md).
 
 ## Manual fallback: Traditional 48→24
 

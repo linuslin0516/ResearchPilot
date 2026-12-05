@@ -1,3 +1,7 @@
+[English](DEPLOYMENT_LOG_2026-12-04.md) | [简体中文](DEPLOYMENT_LOG_2026-12-04.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # ResearchPilot Local LLM Deployment Log
 
 Date: December 4, 2026 (America/Los_Angeles)

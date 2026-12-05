@@ -1,3 +1,7 @@
+[English](RAG_ACCEPTANCE_2026-12-04.md) | [简体中文](RAG_ACCEPTANCE_2026-12-04.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # Local RAG acceptance — December 4, 2026
 
 **Result: basic live integration passed on the RTX 3080 host.** Real BGE retrieval, the released FAISS indexes, local Qwen generation, and clickable evidence were exercised together. This is a functional acceptance record, not a formal answer-quality benchmark.

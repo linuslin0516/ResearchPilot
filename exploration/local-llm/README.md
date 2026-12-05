@@ -1,3 +1,7 @@
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../deployment/README.md) for the current application.
+
 # Local LLM deployment
 
 Reproducible Windows x64 deployment for Qwen3-8B, Llama-3.1-8B-Instruct, and DeepSeek-R1-Distill-Llama-8B on an RTX 3080 10 GB. One model runs at a time using llama.cpp b12977 with CUDA 12.4 runtime DLLs. The tested context is 8192 tokens, with a single generation slot.

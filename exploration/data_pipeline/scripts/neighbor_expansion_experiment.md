@@ -1,3 +1,7 @@
+[English](neighbor_expansion_experiment.md) | [简体中文](neighbor_expansion_experiment.zh-CN.md)
+
+> Archived exploration document: statuses, results and legacy paths reflect the recorded revision. See the [deployment guide](../../../deployment/README.md) for the current application.
+
 # QASPER neighboring-paragraph retrieval experiment
 
 The experiment compares dense retrieval within each question's known paper on the

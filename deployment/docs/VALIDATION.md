@@ -1,3 +1,5 @@
+[English](VALIDATION.md) | [简体中文](VALIDATION.zh-CN.md)
+
 # Reorganization validation — 2026-12-05
 
 Scope: select Group A and reorganize the repository. No new benchmark answers, embedding jobs, index rebuilds, or cloud deployment were run.
