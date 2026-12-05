@@ -4,6 +4,25 @@
 
 2026-12-05：用户已授权实现并合并到 Michael。本文替代 12 月 4 日的待确认提案，描述当前代码。**摘要 dense 可选且默认关闭；正文 dense 和 BM25 必选。** 代码合并不代表生产部署或质量提升已经验收。
 
+
+## 新增独立入口：Traditional 48→24
+
+`python scripts/traditional_48_rag.py "问题" --dataset data-v2 --index-root PATH`
+
+```mermaid
+flowchart LR
+    Q[问题] --> H[混合召回融合 Top48 chunks]
+    H --> R[仅对这48块 CrossEncoder 重排]
+    R --> T[Top24 chunks]
+    T --> P[4096-token 证据装填]
+    P --> G[Qwen 单次回答]
+```
+
+模式名为`traditional-48`，与`traditional`的Top20种子论文全段落重排入口分开。正文dense和标题/摘要BM25必选，摘要dense可选默认关。BM25命中论文映射为该论文最相关正文chunk，保持BM25论文排名；与dense chunk排名等权RRF融合（k=60）取最多48个唯一chunk。仅对这48个候选打分，不枚举对应论文全部段落，也没有K2筛论文。数据不足48时按实际数量处理。
+
+重排器沿用`BAAI/bge-reranker-base`，CPU、每批32、每对输入最多512 tokens；按分数取最多24块。同分按paper_id/chunk_id排序。显式paper_id只在指定论文dense取48块再重排。`--k1`固定48，`--k2`不参与此模式；`--compare`不改变重排顺序。Qwen、提示词、温度0.2、输出上限1024、引用校验均不变。4096预算含证据标题/编号，因此可能只装入24块的一部分，不会强行超预算。运行时不做补检索、子问规划或答案审核。
+
+
 ## 1. 两部分的职责
 
 | 模式 | 必选召回 | 可选召回 | 后续处理 |

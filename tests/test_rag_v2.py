@@ -53,6 +53,34 @@ class FixturePipeline(AdaptivePipeline):
 
 
 class Contracts(unittest.TestCase):
+    def test_traditional48_reranks_only_seed_chunks(self):
+        from unittest.mock import Mock
+        r = object.__new__(PaperRetriever)
+        r.dataset, r.paper_key, r.abstract_dense = "data-v2", "paper_id", False
+        r.fulltext = SimpleNamespace(encode_query=lambda q: None)
+        seeds = [evidence(str(i), chunk=f"p#{i}") for i in range(48)]
+        r.traditional_chunks = Mock(return_value=(seeds, {}))
+        scored = []
+        def predict(pairs, **kw):
+            scored.extend(pairs)
+            return [float(t.split("\n")[-1]) for q,t in pairs]
+        r.reranker = SimpleNamespace(predict=predict)
+        r.evidence = lambda h: h
+        hits, trace = r.retrieve("question", "traditional-48", compare=True)
+        r.traditional_chunks.assert_called_once_with("question", None, limit=48)
+        self.assertEqual(len(scored), 48)
+        self.assertEqual(len(hits), 24)
+        self.assertEqual(hits[0]["chunk_id"], "p#47")
+        self.assertFalse(trace["paper_expansion"])
+        self.assertEqual(trace["reranked_chunk_count"], 48)
+        r.traditional_chunks.return_value = ([], {})
+        self.assertEqual(r.retrieve("question", "traditional-48")[0], [])
+        r.fulltext.has = lambda p: False
+        r.paper_metadata = {}
+        r.traditional_chunks.reset_mock()
+        self.assertEqual(r.retrieve("question", "traditional-48", paper_id="missing")[0], [])
+        r.traditional_chunks.assert_not_called()
+
     def test_traditional_reranks_all_chunks_without_k2_gate(self):
         import pandas as pd
         from unittest.mock import Mock

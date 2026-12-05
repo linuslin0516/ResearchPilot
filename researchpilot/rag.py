@@ -174,7 +174,8 @@ def run_cli(mode, allow_baseline=False):
     parser.add_argument("--index-root", type=Path,
                         default=os.getenv("RAG_INDEX_ROOT", str(ROOT / "data" / "vectordb")))
     parser.add_argument("--dataset", choices=DATASETS, default=os.getenv("RAG_DATASET", "data-v1"))
-    parser.add_argument("--k1", type=int, default=os.getenv("RAG_K1", str(K1)))
+    parser.add_argument("--k1", type=int, default=48 if mode == "traditional-48" else os.getenv("RAG_K1", str(K1)),
+                        help="traditional-48 requires 48; other modes use their configured K1")
     parser.add_argument("--k2", type=int, default=os.getenv("RAG_K2", "10" if mode in (
         "traditional", "adaptive-v2") else str(K2)))
     parser.add_argument("--abstract-dense", action="store_true",
@@ -192,6 +193,8 @@ def run_cli(mode, allow_baseline=False):
     args = parser.parse_args()
     if not 1 <= args.evidence_budget <= 4096:
         parser.error("evidence budget must be between 1 and 4096")
+    if mode == "traditional-48" and args.k1 != 48:
+        parser.error("traditional-48 uses exactly 48 first-stage chunk candidates")
     question = args.question.strip()
     if not question:
         parser.error("question must contain text")

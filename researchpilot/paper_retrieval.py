@@ -17,7 +17,7 @@ K1 = 20
 K2 = 5
 PASSAGE_LIMIT = 24
 FULLTEXT_DEPTHS = (100, 200, 400)
-PAPER_MODES = ("traditional", "adaptive-v2", "traditional-v1", "adaptive", "adaptive-hybrid")
+PAPER_MODES = ("traditional-48", "traditional", "adaptive-v2", "traditional-v1", "adaptive", "adaptive-hybrid")
 HYBRID_DEPTH = 100
 KEYWORD = re.compile(r"[\w]+(?:[-.][\w]+)*")
 ABSTRACT_THRESHOLD = 0.55  # Provisional; calibrate on the fixed corpus before evaluating.
@@ -196,9 +196,10 @@ class PaperRetriever:
                 break
         return list(papers)
 
-    def traditional_chunks(self, question, vector):
+    def traditional_chunks(self, question, vector, limit=None):
         """Fuse chunk rankings; metadata routes nominate one chunk per paper."""
-        depth = max(40, self.k1)
+        limit = self.k1 if limit is None else limit
+        depth = max(40, limit)
         body = self.fulltext.search_vector(vector, k=depth)
         paper_routes = {"title_abstract_bm25": self.keyword_candidates(question, depth)}
         if self.abstract_dense:
@@ -225,10 +226,40 @@ class PaperRetriever:
                 seen.add(key)
                 hits[key] = hit
                 scores[key] = scores.get(key, 0.0) + 1 / (60 + len(seen))
-        ordered = sorted(scores, key=lambda key: (-scores[key], key))[:self.k1]
+        ordered = sorted(scores, key=lambda key: (-scores[key], key))[:limit]
         return [hits[k] for k in ordered], {
             "chunk_rankings": {name: [h["chunk_id"] for h in rank] for name, rank in rankings.items()},
             "paper_routes": paper_routes, "fusion": "chunk RRF k=60"}
+
+    def retrieve_traditional48(self, question, vector, start, paper_id=None):
+        """Rerank only the first-stage 48 chunks; never expand to their papers."""
+        if paper_id:
+            if self.dataset == "data-v2" and not self.fulltext.has(paper_id):
+                paper_id = next((pid for pid, meta in self.paper_metadata.items()
+                                 if meta.get("anthology_id") == paper_id and self.fulltext.has(pid)), paper_id)
+            seeds = self.fulltext.search_vector(vector, [paper_id], 48) if self.fulltext.has(paper_id) else []
+            routes = {"scope": "explicit paper dense"}
+        else:
+            seeds, routes = self.traditional_chunks(question, vector, limit=48)
+        seeds = [h for h in seeds if isinstance(h["text"], str) and h["text"].strip()]
+        recalled = perf_counter()
+        scores = []
+        for offset in range(0, len(seeds), 32):
+            scores.extend(float(v) for v in self.reranker.predict([
+                (question, f"{h['title']}\n{h.get('section') or ''}\n{h['text']}")
+                for h in seeds[offset:offset + 32]], batch_size=32))
+        ranked = sorted(zip(scores, seeds), key=lambda pair: (
+            -pair[0], str(pair[1][self.paper_key]), str(pair[1]["chunk_id"])))[:24]
+        papers = list(dict.fromkeys(h[self.paper_key] for h in seeds))
+        return [self.evidence(h) for _, h in ranked], {
+            "mode": "traditional-48", "dataset": self.dataset, "k1": 48, "k1_unit": "chunks",
+            "k2": None, "passage_limit": 24, "paper_expansion": False,
+            "paper_filter_applied": False, "abstract_dense_enabled": self.abstract_dense,
+            "candidates": papers, "retained_papers": papers,
+            "seed_chunk_ids": [h["chunk_id"] for h in seeds], "recall_routes": routes,
+            "reranked_chunk_count": len(seeds), "final_chunk_ids": [h["chunk_id"] for _, h in ranked],
+            "final_reranker_scores": [score for score, _ in ranked],
+            "timing_seconds": {"recall": recalled - start, "chunk_rerank": perf_counter() - recalled}}
 
     def retrieve_traditional(self, question, vector, start, paper_id=None):
         seeds, routes = ([], {}) if paper_id else self.traditional_chunks(question, vector)
@@ -269,6 +300,8 @@ class PaperRetriever:
             raise ValueError(f"Unknown comparison mode: {mode}")
         start = perf_counter()
         vector = self.fulltext.encode_query(question)
+        if mode == "traditional-48":
+            return self.retrieve_traditional48(question, vector, start, paper_id)
         if mode == "traditional":
             return self.retrieve_traditional(question, vector, start, paper_id)
         query_finished = perf_counter()

@@ -4,6 +4,25 @@
 
 December 5, 2026. The user approved implementation and merging into Michael with a revised recall contract: **body dense and title/abstract BM25 are mandatory; abstract dense is optional and defaults off.** The code is merged into Michael but has not been deployed. Functional acceptance does not establish a quality improvement.
 
+
+## Separate Traditional 48→24 entry point
+
+`python scripts/traditional_48_rag.py "QUESTION" --dataset data-v2 --index-root PATH`
+
+```mermaid
+flowchart LR
+    Q[Question] --> H[Hybrid recall: Top48 chunks]
+    H --> R[CrossEncoder on ONLY those 48]
+    R --> T[Top24 chunks]
+    T --> P[4096-token evidence packing]
+    P --> G[One Qwen answer]
+```
+
+Mode `traditional-48` is separate from the exhaustive scoped-paper `traditional` mode. Mandatory body dense and title/abstract BM25, optional abstract dense off by default. Metadata paper rankings nominate their best dense chunk; fuse chunk rankings with equal-weight RRF k=60. Rerank only the resulting up-to-48 unique chunks; no paper expansion or K2 gate. Explicit paper_id uses scoped dense Top48 before reranking. K1 is fixed at 48, K2 unused, and --compare does not override reranked order.
+
+Use the same CPU BAAI/bge-reranker-base, batches of 32, 512-token pair limit. Select up to 24 chunks, then whole-block packing within 4096 Qwen evidence tokens including headers. The Qwen model, answer prompt, temperature 0.2, 1024 output-token cap and citation checks are unchanged. Fewer candidates are allowed for a small scope. No planning, extra retrieval or answer audit.
+
+
 ## Traditional: chunk seeds and exhaustive scoped reranking
 
 December 5 update: K1 now counts chunks (default 20), not papers. Traditional removes K2 paper filtering; Adaptive V2 retains its existing paper-level recall and K2 logic. The earlier 36-question results predate this change.
