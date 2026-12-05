@@ -5,6 +5,8 @@ This repo contains the **data + vector DB** pipeline, a fixed two-stage RAG demo
 
 Details, numbers and the reasoning behind every data decision are in **[DATA.md](DATA.md)**.
 
+Latest RAG comparison: [36 paired questions, before/after answer quality and response time](docs/experiments/rag-v2-36-paired-2026-12-05/README.md). Stopped early at the user's request; summarizes 72 new answers; detailed responses and reviews remain local. This is not a completed 50-question benchmark.
+
 Local GPU model serving is available in **[deployment/local-llm](deployment/local-llm/README.md)**, including reproducible installation, Qwen/Llama/DeepSeek switching, an English API client, and the [complete deployment log](deployment/local-llm/DEPLOYMENT_LOG_2026-12-04.md). Model weights, credentials, and raw runtime logs are excluded from Git. The fixed Qwen RAG demo and clickable evidence citations passed [basic live acceptance on the RTX 3080](docs/RAG_ACCEPTANCE_2026-12-04.md); formal answer-quality evaluation remains pending.
 
 ## Status
