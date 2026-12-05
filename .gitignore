@@ -10,6 +10,14 @@ __pycache__/
 *.pyc
 .venv/
 .env
+deployment/.env
+deployment/.env.*
+!deployment/configs/env.example
+deployment/data/
+deployment/cache/
+deployment/local-llm/logs/
+deployment/asset-manifest*.json
+.venv*/
 .ipynb_checkpoints/
 data/processed/*.log
 data/processed/*.err

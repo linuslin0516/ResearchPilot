@@ -1,0 +1,12 @@
+*
+!requirements.txt
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+!scripts/
+!scripts/**
+!configs/
+!configs/**
+**/__pycache__
+**/*.pyc

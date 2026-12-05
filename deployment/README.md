@@ -1,0 +1,58 @@
+# Final deployment: Group A
+
+This directory can be copied out of the repository and run independently. It does not import `exploration/` or require data-building scripts. `backend/researchpilot/` contains the selected RAG; `frontend/app.py` is the existing Streamlit UI adapted to this one pipeline. There is no new REST API in this reorganization.
+
+## Fixed behavior
+
+- Data-v2, `section-384-hdremb`, `BAAI/bge-base-en-v1.5`.
+- Focused hybrid recall, deduplication, at most 48 CrossEncoder candidates → at most 24 chunks.
+- Original Group A generation prompt; no itemized-answer checklist, planner LLM, or LLM audit.
+- Evidence budget 4096 including headers; output cap 1024; temperature 0.2; context accounting 8192 with 128-token reserve.
+- Abstract dense is optional and defaults off. Title/abstract lexical recall remains active.
+- Embedding and `BAAI/bge-reranker-base` execute on CPU with four threads by default, matching the experiment. Qwen3-8B Q4_K_M is served separately on GPU.
+
+## Native startup
+
+Use Python 3.12, install a suitable PyTorch wheel, then:
+
+```bash
+cd deployment
+python -m pip install -r requirements.txt
+export RAG_INDEX_ROOT=/absolute/path/to/data/vectordb
+export RAG_FULLTEXT_DIRECTORY=/absolute/path/to/data/vectordb/papers_fulltext_384
+export LLM_BASE_URL=http://127.0.0.1:8000/v1
+export LLM_MODEL=researchpilot-qwen3-8b
+python scripts/check_assets.py
+python scripts/check_service.py
+python scripts/run_rag.py "Your research question"
+# Optional per invocation:
+python scripts/run_rag.py "Your research question" --abstract-dense
+python -m streamlit run frontend/app.py
+```
+
+PowerShell environment syntax is `$env:RAG_INDEX_ROOT='C:\absolute\path\data\vectordb'`; use the same variable names for the other paths. The CLI and frontend set their own import paths and can be launched from another working directory. The frontend exposes an unchecked abstract-semantic-search checkbox.
+
+The LLM server must supply `/tokenize`, `/apply-template`, and `/v1/chat/completions`, as llama.cpp does. A generic OpenAI-compatible chat endpoint alone is insufficient. Configure Qwen reasoning off, context 8192 and the model alias above. `check_service.py` performs health/tokenization/template checks without generating an answer. Existing Windows multi-model serving utilities are preserved in [exploration/local-llm](../exploration/local-llm/README.md); the deployment runtime does not import them.
+
+## Container configuration
+
+```bash
+cd deployment
+cp configs/env.example .env
+# Set the absolute RAG_DATA_HOST_PATH and your LLM endpoint in .env.
+docker compose config --quiet
+docker compose up --build -d
+```
+
+Only this directory is the build context. Indexes and metadata are mounted read-only at `/data`; model downloads use a persistent `/cache` volume. The application binds to host loopback port 8501. Place it behind the cloud ingress/authentication layer when publishing it. The Qwen server is external, not started by Compose. In a Linux cloud deployment, a host llama.cpp server bound only to `127.0.0.1` is not reachable via the container host gateway: use an appropriately reachable private endpoint or the same private container network. Do not expose an unauthenticated inference port publicly.
+
+Container health checks only the web process, not corpus or model readiness. Run both preflight scripts in the runtime environment before serving queries. The container build was not executed during this reorganization because the local Docker daemon was not running; see [validation](docs/VALIDATION.md).
+
+## Checks
+
+```bash
+# From deployment:
+PYTHONPATH=backend python -m unittest discover -s tests -v
+```
+
+On PowerShell use `$env:PYTHONPATH=(Resolve-Path backend).Path` before the unittest command. Tests use fixtures, no benchmark generation. See [architecture](docs/ARCHITECTURE.zh-CN.md), [assets](docs/ASSETS.md), and [validation](docs/VALIDATION.md).

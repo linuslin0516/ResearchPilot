@@ -1,0 +1,20 @@
+{
+  "evaluation_code_commit": "a0d58492ddc5c9b9f37122e88dda2aaaca2b1b97",
+  "corpus_version": "data-v2-original-with-separately-built-384-index",
+  "papers": 10679,
+  "fulltext_vectors": 419133,
+  "chunk_strategy": "section-384-hdremb",
+  "model": "BAAI/bge-base-en-v1.5",
+  "dimension": 768,
+  "abstract_dense_default": false,
+  "note": "Original A/B corpus; titlefix-v1 is distinct. Generate a per-deployment SHA256 manifest with check_assets.py --hashes.",
+  "original_asset_sha256": {
+    "papers_abstracts/config.json": "9db526dc11e355dce8222f6dff7a314796d7cd548f8919ff5bd2cc5dfff61c3b",
+    "papers_abstracts/meta.parquet": "ef3b6f45afa759a0561c8fc598da42947c448e5d4775b31946a8718deb6b42d4",
+    "papers_abstracts/index.faiss": "748f6e67cf271badb5fd2cb521b9b81206040bee46efde40f6341042ceb63037",
+    "papers_fulltext_384/config.json": "64eb5d95e47bcab1c05c14d1b8f67aac571d9844f5fbb75c1337024c541afe23",
+    "papers_fulltext_384/meta.parquet": "f2819510e22c73122473f917fd02f779babcee32fc903e6fc46d34602a1f4081",
+    "papers_fulltext_384/index.faiss": "849fcb61e7dfe7b9ff8596db146c1c91f36b8a73bd59035a06285e70c8b80a26",
+    "processed/papers_meta.parquet": "5b33022860c81cc28e0ec0baa19bde285e0e8defbd8dc096c20ad3e7bab034e0"
+  }
+}
