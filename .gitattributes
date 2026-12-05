@@ -1,3 +1,1 @@
-data/releases/data-v2/papers_abstracts.tar.gz filter=lfs diff=lfs merge=lfs -text
-data/releases/data-v2/papers_fulltext.tar.gz filter=lfs diff=lfs merge=lfs -text
-data/releases/data-v2/papers.jsonl.gz filter=lfs diff=lfs merge=lfs -text
+data/releases/data-v2-titlefix-1606-09375-v1/*.gz filter=lfs diff=lfs merge=lfs -text

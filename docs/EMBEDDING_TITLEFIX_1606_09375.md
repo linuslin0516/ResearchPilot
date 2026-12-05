@@ -6,6 +6,12 @@ Verified title: **Convolutional Neural Networks on Graphs with Fast Localized Sp
 
 ## Versions and downloads
 
+On the `Michael` branch, the corrected assets are also tracked directly under
+[`data/releases/data-v2-titlefix-1606-09375-v1`](../data/releases/data-v2-titlefix-1606-09375-v1).
+Run `git lfs pull --include="data/releases/data-v2-titlefix-1606-09375-v1/**"` to download the four compressed files.
+The current branch's `data/releases` directory contains only the repaired version;
+historical original versions remain available through the Releases below and Git history.
+
 | Version | Contents | Intended use |
 | --- | --- | --- |
 | [data-v2](https://github.com/linuslin0516/ResearchPilot/releases/tag/data-v2) | Original 192 index, original abstracts and original raw corpus | Preserve the historical baseline; unchanged |

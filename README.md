@@ -29,14 +29,15 @@ pip install torch --index-url https://download.pytorch.org/whl/cu128   # or the 
 pip install -r requirements.txt
 ```
 
-`data/` is **not in git**. The prebuilt indexes are attached to two GitHub releases:
+The corrected application corpus is tracked with Git LFS under
+[`data/releases/data-v2-titlefix-1606-09375-v1`](data/releases/data-v2-titlefix-1606-09375-v1).
+Extract it using [Select the data-v2 corpus](#select-the-data-v2-corpus) below.
+Unpacked runtime indexes remain outside Git. The legacy evaluation assets are available separately:
 
 ```bash
 mkdir -p data/processed data/vectordb
-# data-v2: the hierarchical full-text corpus (~1.4 GB) -- this is the main app corpus
-gh release download data-v2 -R linuslin0516/ResearchPilot -D data
-tar -xzf data/papers_abstracts.tar.gz -C data/vectordb && tar -xzf data/papers_fulltext.tar.gz -C data/vectordb && rm data/papers_*.tar.gz
-mv data/papers.jsonl.gz data/processed/        # the raw dataset: one JSON per paper, metadata + abstract + full text
+git lfs install
+git lfs pull --include="data/releases/data-v2-titlefix-1606-09375-v1/**"
 # data-v1: Anthology abstracts + QASPER/LitSearch eval indexes (~670 MB)
 gh release download data-v1 -R linuslin0516/ResearchPilot -D data
 tar -xzf data/vectordb.tar.gz -C data && rm data/vectordb.tar.gz
@@ -178,32 +179,40 @@ architecture guides above for defaults and the evaluation protocol.
 
 ### Select the data-v2 corpus
 
-On the `Michael` branch, the three original **data-v2** archives are tracked
-under [data/releases/data-v2](data/releases/data-v2) using Git LFS. Install
+On the `Michael` branch, only the **title-corrected** database archives are tracked
+under [data/releases/data-v2-titlefix-1606-09375-v1](data/releases/data-v2-titlefix-1606-09375-v1) using Git LFS.
+This directory contains corrected abstracts, fulltext-192, fulltext-384 and the corrected raw corpus, plus checksums and reports.
+Historical originals remain in Git history and the original GitHub Releases. Install
 [Git LFS](https://git-lfs.com/) before checking out the data, then run from the
 repository root:
 
 ```bash
 git lfs install
-git lfs pull --include="data/releases/data-v2/**"
-mkdir -p data/vectordb data/processed
-tar -xzf data/releases/data-v2/papers_abstracts.tar.gz -C data/vectordb
-tar -xzf data/releases/data-v2/papers_fulltext.tar.gz -C data/vectordb
-cp data/releases/data-v2/papers.jsonl.gz data/processed/
+git lfs pull --include="data/releases/data-v2-titlefix-1606-09375-v1/**"
+cd data/releases/data-v2-titlefix-1606-09375-v1
+sha256sum -c SHA256SUMS.txt
+cd ../../..
+# Use a fresh directory; the app expects these two index folder names.
+mkdir -p data/vectordb/titlefix192
+tar -xzf data/releases/data-v2-titlefix-1606-09375-v1/papers_abstracts_titlefix_v1.tar.gz -C data/vectordb/titlefix192
+tar -xzf data/releases/data-v2-titlefix-1606-09375-v1/papers_fulltext_192_titlefix_v1.tar.gz -C data/vectordb/titlefix192
+mv data/vectordb/titlefix192/papers_abstracts_titlefix_v1 data/vectordb/titlefix192/papers_abstracts
+mv data/vectordb/titlefix192/papers_fulltext_192_titlefix_v1 data/vectordb/titlefix192/papers_fulltext
 ```
 
-The archives match the original Release and contain the 192-token corpus.
-The compressed originals stay under `data/releases/data-v2`; the app loads
-the extracted indexes from `data/vectordb`.
+These archives match the [corrected Release](https://github.com/linuslin0516/ResearchPilot/releases/tag/data-v2-titlefix-1606-09375-v1).
+To use 384, repeat the extraction in a separate fresh root with the corrected 384 archive,
+renaming its extracted folder to `papers_fulltext` and pairing it with the same corrected abstracts.
+See [the repair/version guide](docs/EMBEDDING_TITLEFIX_1606_09375.md). Downloading archives does not switch a running app.
 
 Traditional, Adaptive, and Adaptive Hybrid can use the **data-v2 192-token**
-release. Extract `papers_abstracts` and `papers_fulltext` as shown above. In the
-app select **data-v2**, or use `--dataset data-v2` on the command line:
+corpus. Extract `papers_abstracts` and `papers_fulltext` as shown above. In the
+app select **data-v2** and set the index root to `data/vectordb/titlefix192`, or use:
 
 ```text
-python scripts/traditional_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2
-python scripts/adaptive_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2
-python scripts/adaptive_hybrid_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2
+python scripts/traditional_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2 --index-root data/vectordb/titlefix192
+python scripts/adaptive_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2 --index-root data/vectordb/titlefix192
+python scripts/adaptive_hybrid_rag.py "How does CLIP classify images zero-shot?" --dataset data-v2 --index-root data/vectordb/titlefix192
 ```
 
 `RAG_DATASET=data-v2` sets the selection for the three comparison modes. The
