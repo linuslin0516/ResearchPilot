@@ -1,0 +1,24 @@
+services:
+  fallback:
+    build:
+      context: ../..
+      dockerfile: deployment/fallbacks/Dockerfile
+    image: researchpilot-traditional48:demo
+    network_mode: host
+    environment:
+      RAG_INDEX_ROOT: /app/data/vectordb
+      RAG_FULLTEXT_DIRECTORY: /app/data/vectordb/papers_fulltext_384_titlefix_v1
+      LLM_BASE_URL: http://127.0.0.1:8000/v1
+      LLM_MODEL: researchpilot-qwen3-8b
+    volumes:
+      - /opt/researchpilot/data:/app/data:ro
+      - model-cache:/cache
+    restart: unless-stopped
+    mem_limit: 24g
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  model-cache:

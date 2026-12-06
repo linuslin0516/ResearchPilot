@@ -7,6 +7,8 @@ services:
       RAG_INDEX_ROOT: ${RAG_INDEX_ROOT:-/data/vectordb}
       RAG_FULLTEXT_DIRECTORY: ${RAG_FULLTEXT_DIRECTORY:-/data/vectordb/papers_fulltext_384}
       RAG_CPU_THREADS: ${RAG_CPU_THREADS:-4}
+      RAG_DEVICE: ${RAG_DEVICE:-auto}
+      RAG_RERANK_BATCH_SIZE: ${RAG_RERANK_BATCH_SIZE:-32}
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:8000/v1}
       LLM_MODEL: ${LLM_MODEL:-researchpilot-qwen3-8b}
       LLM_API_KEY: ${LLM_API_KEY:-}

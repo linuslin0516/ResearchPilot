@@ -1,5 +1,5 @@
 """Group A hybrid recall, optional abstract dense, bounded CrossEncoder reranking."""
-import json, re
+import json, os, re
 from pathlib import Path
 from functools import cached_property
 from urllib.parse import quote
@@ -7,10 +7,22 @@ KEYWORD = re.compile(r"[\w]+(?:[-.][\w]+)*")
 RERANKER_MODEL = "BAAI/bge-reranker-base"
 RERANKER_REVISION = "2cfc18c9415c912f9d8155881c133215df768a70"
 
+def resolve_device(requested):
+    import torch
+    if requested not in ("auto", "cpu", "cuda"):
+        raise ValueError("RAG_DEVICE must be auto, cpu, or cuda")
+    if requested == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("RAG_DEVICE=cuda requires CUDA-enabled PyTorch and container GPU access")
+    return ("cuda" if torch.cuda.is_available() else "cpu") if requested == "auto" else requested
+
 class PaperRetriever:
     def __init__(self, index_root, *, abstract_dense=False, fulltext_directory=None):
         from researchpilot.fulltext import FullTextStore
         from sentence_transformers import SentenceTransformer
+        self.device = resolve_device(os.getenv("RAG_DEVICE", "auto"))
+        self.rerank_batch_size = int(os.getenv("RAG_RERANK_BATCH_SIZE", "32"))
+        if not 1 <= self.rerank_batch_size <= 48:
+            raise ValueError("RAG_RERANK_BATCH_SIZE must be between 1 and 48")
         self.root = Path(index_root)
         self.dataset, self.paper_key = "data-v2", "paper_id"
         self.abstract_dir, self.k1 = "papers_abstracts", 48
@@ -19,7 +31,7 @@ class PaperRetriever:
         config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
         if config.get("chunk_strategy") != "section-384-hdremb" or config.get("model") != "BAAI/bge-base-en-v1.5":
             raise ValueError("Deployment requires section-384-hdremb and BAAI/bge-base-en-v1.5.")
-        embedder = SentenceTransformer(config["model"], device="cpu")
+        embedder = SentenceTransformer(config["model"], device=self.device)
         embedder.max_seq_length = config.get("max_seq_length", 512)
         self.fulltext = FullTextStore(directory, model=embedder, paper_key=self.paper_key)
         if self.fulltext.index.ntotal != len(self.fulltext.meta):
@@ -96,7 +108,7 @@ class PaperRetriever:
     def reranker(self):
         from sentence_transformers import CrossEncoder
 
-        return CrossEncoder(RERANKER_MODEL, revision=RERANKER_REVISION, max_length=512, device="cpu")
+        return CrossEncoder(RERANKER_MODEL, revision=RERANKER_REVISION, max_length=512, device=self.device)
 
 
     def traditional_chunks(self, question, vector, limit=None):

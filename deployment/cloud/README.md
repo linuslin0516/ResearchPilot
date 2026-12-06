@@ -1,5 +1,29 @@
 # GCP judge demo: Group A + Qwen3-8B
 
+## Current GPU configuration (not yet deployed or GPU-validated)
+
+Cloud Compose now builds CUDA 12.8 PyTorch, exposes GPU 0 to the application,
+and requires `RAG_DEVICE=cuda` for both BGE embedding and CrossEncoder inference.
+Reranking uses batches of 16 to reduce peak memory. FAISS and lexical search
+remain on CPU. Qwen still runs as a separate host service on the same GPU.
+The accepted deployment and measurements below describe the earlier CPU retrieval build.
+
+On a new GPU VM, run `bootstrap-host.sh`, then configure Docker GPU access:
+
+```bash
+sudo bash /opt/researchpilot/deployment/cloud/configure-gpu.sh
+cd /opt/researchpilot/deployment/cloud
+sudo docker compose build
+sudo docker compose run --rm researchpilot python -c "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"
+```
+
+After assets and Qwen are ready, run an actual query and monitor `nvidia-smi`.
+CUDA device selection fails explicitly if container GPU access is missing. Reduce
+`RAG_RERANK_BATCH_SIZE` to 8 if peak memory is too high. Actual latency, memory
+use and answer/citation checks remain to be measured on the target L4.
+Toolkit setup follows [NVIDIA's installation guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html);
+GPU reservation follows [Docker Compose GPU support](https://docs.docker.com/compose/how-tos/gpu-support/).
+
 The complete application runs on GCP. A judge needs only a browser. No local GPU, university network, GitHub login, API key, or software installation is required. The selected model is the same Qwen3-8B Q4_K_M file used on the local RTX 3080; it is not Qwen3-14B.
 
 ## Accepted deployment

@@ -146,10 +146,11 @@ class FocusedRecall:
             strongest = max(support.get(k,{}),key=support.get(k,{}).get) if support.get(k) else None
             queries.append(question if strongest is None else slots[strongest] + ' | ' + question)
         values=[]
-        for off in range(0,len(seeds),32):
+        batch_size = getattr(r, "rerank_batch_size", 32)
+        for off in range(0,len(seeds),batch_size):
             values.extend(float(v) for v in r.reranker.predict([
                 (queries[j],h['title']+'\n'+(h.get('section') or '')+'\n'+h['text'])
-                for j,h in enumerate(seeds[off:off+32],off)], batch_size=32))
+                for j,h in enumerate(seeds[off:off+batch_size],off)], batch_size=batch_size))
         rank=sorted(range(len(seeds)),key=lambda j:(-values[j],seeds[j]['chunk_id']))
         selected=[]
         for slot in range(len(slots)):

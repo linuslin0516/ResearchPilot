@@ -1,13 +1,17 @@
 services:
   researchpilot:
-    image: researchpilot-group-a:judges
+    image: researchpilot-group-a:gpu
     build:
       context: ..
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu128
     network_mode: host
     environment:
       RAG_INDEX_ROOT: /data/vectordb
       RAG_FULLTEXT_DIRECTORY: /data/vectordb/papers_fulltext_384
       RAG_CPU_THREADS: "4"
+      RAG_DEVICE: cuda
+      RAG_RERANK_BATCH_SIZE: "16"
       LLM_BASE_URL: http://127.0.0.1:8000/v1
       LLM_MODEL: researchpilot-qwen3-8b
       HF_HOME: /cache/huggingface
@@ -18,6 +22,13 @@ services:
     command: ["python", "-m", "streamlit", "run", "frontend/app.py", "--server.address=127.0.0.1", "--server.port=8501", "--server.headless=true", "--browser.gatherUsageStats=false"]
     restart: unless-stopped
     mem_limit: 24g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
     logging:
       driver: json-file
       options:

@@ -9,7 +9,7 @@ This directory can be copied out of the repository and run independently. It doe
 - Original Group A generation prompt; no itemized-answer checklist, planner LLM, or LLM audit.
 - Evidence budget 4096 including headers; output cap 1024; temperature 0.2; context accounting 8192 with 128-token reserve.
 - Abstract dense is optional and defaults off. Title/abstract lexical recall remains active.
-- Embedding and `BAAI/bge-reranker-base` execute on CPU with four threads by default, matching the experiment. Qwen3-8B Q4_K_M is served separately on GPU.
+- Embedding and `BAAI/bge-reranker-base` use `RAG_DEVICE=auto` (CUDA when available, otherwise CPU). Cloud Compose requires CUDA and reranks in batches of 16; Qwen3-8B Q4_K_M shares the GPU through a separate llama.cpp process. FAISS and lexical search remain on CPU with four threads. The original experiment used CPU retrieval; GPU results require validation.
 
 ## Native startup
 
