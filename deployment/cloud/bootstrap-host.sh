@@ -2,7 +2,11 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends docker.io docker-compose-v2 nginx certbot python3-certbot-nginx curl ca-certificates libgomp1
+compose_package=docker-compose-v2
+if ! apt-cache show "$compose_package" >/dev/null 2>&1; then
+    compose_package=docker-compose
+fi
+apt-get install -y --no-install-recommends docker.io "$compose_package" nginx certbot python3-certbot-nginx curl ca-certificates libgomp1
 systemctl enable --now docker
 download_checked() {
     local destination="$1" expected="$2" url="$3"

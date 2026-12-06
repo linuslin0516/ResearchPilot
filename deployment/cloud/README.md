@@ -6,6 +6,14 @@ Cloud Compose now builds CUDA 12.8 PyTorch, exposes GPU 0 to the application,
 and requires `RAG_DEVICE=cuda` for both BGE embedding and CrossEncoder inference.
 Reranking uses batches of 16 to reduce peak memory. FAISS and lexical search
 remain on CPU. Qwen still runs as a separate host service on the same GPU.
+Explicit NVIDIA device mappings preserve container GPU access across systemd
+reloads. The cloud health check verifies both CUDA availability and web health.
+After changes, verify the running web container (not only a temporary container):
+
+```bash
+sudo docker compose exec -T researchpilot python -c "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"
+```
+
 The accepted deployment and measurements below describe the earlier CPU retrieval build.
 
 On a new GPU VM, run `bootstrap-host.sh`, then configure Docker GPU access:
