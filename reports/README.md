@@ -35,3 +35,5 @@ All repository Markdown reports and guides are paired below. Historical records 
 The Chinese PDF has four pages and embeds a Chinese font. Build the Chinese LaTeX with XeLaTeX, or use the supplied ReportLab renderer: `python reports/build_chinese_pdf.py --font /path/to/ChineseFont.ttf`. The renderer accepts a compatible TTF/TTC font; the default is Windows SimSun. Run from the repository root.
 
 Audit: inspected the 138 tracked paths at revision `b39bb3b`; added missing counterparts for 21 Markdown documents and aligned the 3 existing language pairs. Verified paired numeric literals (normalizing month names), unchanged code fences in newly translated guides, local Markdown destinations, and four-page PDF output. The Chinese PDF was visually checked page by page.
+
+[One-minute presentation and bilingual script](presentation/README.md)

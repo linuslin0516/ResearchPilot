@@ -35,3 +35,5 @@
 中文版 PDF 共四页并嵌入中文字体。可用 XeLaTeX 编译中文 LaTeX，或使用附带的 ReportLab 渲染脚本：`python reports/build_chinese_pdf.py --font /path/to/ChineseFont.ttf`。脚本接受兼容的 TTF/TTC 字体，默认使用 Windows 宋体；从仓库根目录运行。
 
 核对记录：盘点 `b39bb3b` 版本的 138 个受跟踪路径，为 21 份 Markdown 文档补齐另一语言版本，并整理原有 3 组双语文档。已核对配对数字（月份名称统一后）、新译文代码块、本地 Markdown 链接和四页 PDF 输出；中文版 PDF 已逐页检查版面。
+
+[一分钟 PPT 与中英对照演讲稿](presentation/README.zh-CN.md)
