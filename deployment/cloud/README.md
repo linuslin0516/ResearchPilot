@@ -88,6 +88,17 @@ Docker, Nginx and the Qwen systemd service start automatically at boot. A just-s
 
 ## Costs and troubleshooting
 
+### Stage an update while the existing L4 is stopped
+
+If zonal GPU capacity prevents booting, `prepare-startup-update.py` can package a **committed** deployment as a local startup script below the 256 KB metadata limit. Inspect instance metadata first: do not overwrite an unrelated startup script. Install the generated file with `gcloud compute instances add-metadata ... --metadata-from-file=startup-script=FILE`. This changes no IAM roles and does not start the VM or reserve GPU capacity.
+
+On the next successful boot, the script verifies the embedded archive hash and builds a separate image. It checks original corpus hashes, the private Qwen API and two genuine streaming RAG requests before replacing the application container. Activation failure restores the old image/configuration. Logs and raw answers are under `/opt/researchpilot/releases/COMMIT/`; `DEPLOYED` is written only after local web health passes. Public-browser acceptance is still required. An installed startup script alone is **not** a completed deployment. After successful acceptance, remove only the `startup-script` metadata key to retire the updater; its completion marker also prevents repeated work.
+
+```bash
+python deployment/cloud/prepare-startup-update.py --commit HEAD --output /path/to/startup-update.sh
+gcloud compute instances add-metadata researchpilot-judges --project=cs6120-nlp-lab1 --zone=us-central1-c --metadata-from-file=startup-script=/path/to/startup-update.sh
+```
+
 The official US-central G2 on-demand list price checked on December 5 was **$0.853624312/hour** for this complete VM including L4, vCPU and RAM. Disk, static IPv4 and outbound network traffic are additional. Three presentation hours cost about $2.56 in VM time; 3.5 hours including warmup cost about $2.99. The billing page showed $48.11 remaining before deployment; billing updates can lag. The original stopped `researchpilot-l4` VM in Europe still has a separate 100 GB disk, which also incurs storage charges. Credits are not a hard spending cap.
 
 Official references: [G2 pricing](https://cloud.google.com/products/compute/pricing/accelerator-optimized), [VM runtime limits](https://docs.cloud.google.com/compute/docs/instances/limit-vm-runtime).
