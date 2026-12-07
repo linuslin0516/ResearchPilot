@@ -95,6 +95,15 @@ The two arms ran once at the same sampling settings on a purposive sample drawn 
 \section{Conclusions and Future Work}
 Focused evidence selection reduced omissions in the paired regression at a modest local latency cost. The next evaluation should use unseen questions, independent grading, and confidence intervals on paired differences. Useful engineering work includes measuring per-facet evidence coverage, distinguishing original findings from later replications, validating extraction on tables and equations, and reducing CPU reranking latency without losing citation quality.
 
+\section{Team Contributions}
+\textbf{Zhenyu Wang} designed and optimized the RAG architecture, implemented the RAG ranking code, evaluated answer quality, and deployed the system to the cloud.
+
+\textbf{Yen-Wei Lin} collected the datasets, selected and cleaned the data, and implemented chunking and embedding.
+
+\textbf{Chen-Yen Wu} implemented the frontend and deployed the fallback solution.
+
+\textbf{Shared contributions.} All three members jointly discussed and designed the RAG architecture and selected the datasets.
+
 \begin{thebibliography}{9}\small
 \bibitem{rag} Lewis et al. \href{https://arxiv.org/abs/2005.11401}{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}. NeurIPS, 2020.
 \bibitem{dpr} Karpukhin et al. \href{https://aclanthology.org/2020.emnlp-main.550/}{Dense Passage Retrieval for Open-Domain Question Answering}. EMNLP, 2020.

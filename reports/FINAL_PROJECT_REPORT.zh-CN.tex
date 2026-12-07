@@ -95,6 +95,15 @@ Group A遗漏9个要点，Traditional遗漏24个。两组均全对24题，Group 
 \section{结论与后续工作}
 聚焦证据选择在配对回归实验中减少了遗漏，本地延迟增加较小。下一轮应使用未见问题、独立评分，并对配对差异给出置信区间。值得推进的工程工作包括测量各问题方面的证据覆盖、区分原始发现与后续复现、验证表格和公式抽取，以及在不损失引用质量的前提下降低CPU重排延迟。
 
+\section{团队成员贡献}
+\textbf{Zhenyu Wang}：设计与优化RAG架构，实现RAG排序代码，测试回答质量，并完成云端部署。
+
+\textbf{Yen-Wei Lin}：收集数据集，筛选与清洗数据，并实现分块与Embedding。
+
+\textbf{Chen-Yen Wu}：实现前端搭建，并部署备用方案。
+
+\textbf{共同贡献。} 三位成员共同讨论与设计RAG架构，并共同选择数据集。
+
 \begin{thebibliography}{9}\small
 \bibitem{rag} Lewis et al. \href{https://arxiv.org/abs/2005.11401}{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}. NeurIPS, 2020.
 \bibitem{dpr} Karpukhin et al. \href{https://aclanthology.org/2020.emnlp-main.550/}{Dense Passage Retrieval for Open-Domain Question Answering}. EMNLP, 2020.
