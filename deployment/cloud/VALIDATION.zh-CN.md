@@ -4,6 +4,8 @@
 
 # GCP验收 — 2026年12月5日
 
+本文为首次部署的历史验收记录。当前新实例、流式前端、持续开机和旧实例删除结果见[12月7日迁移验收](../docs/L4_MIGRATION_2026-12-07.md)。
+
 应用修订：`c360f4dcedf93cb6d69c3b783eb9ee1692916f4f` 在 Michael 上。云集成添加了主机/服务配置，而不会更改 Group A 的检索、提示或前端代码。主机：`researchpilot-judges`，`us-central1-c`，`g2-standard-8`，NVIDIA L4.
 
 <a id="passed-infrastructure-and-integration-checks"></a>

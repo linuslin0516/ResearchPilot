@@ -2,6 +2,8 @@
 
 # GCP acceptance — December 5, 2026
 
+Historical initial acceptance. The current replacement VM, streaming frontend, continuous operation and old-instance removal are documented in [December 7 migration acceptance](../docs/L4_MIGRATION_2026-12-07.md).
+
 Application revision: `c360f4dcedf93cb6d69c3b783eb9ee1692916f4f` on Michael. Cloud integration adds host/service configuration without changing the Group A retrieval, prompt or frontend code. Host: `researchpilot-judges`, `us-central1-c`, `g2-standard-8`, NVIDIA L4.
 
 ## Passed infrastructure and integration checks

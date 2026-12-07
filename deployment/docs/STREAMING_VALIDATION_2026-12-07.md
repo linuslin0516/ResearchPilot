@@ -1,5 +1,7 @@
 # RAG process and streaming update — December 7, 2026
 
+**Current status:** the update is now live on the replacement `researchpilot-judges-b` in `us-central1-b`, at the original public URL. Cloud image, assets, real SSE requests and public-browser citations passed acceptance. The old instances were deleted at the user's request; their disks were retained. See [migration and current operation](L4_MIGRATION_2026-12-07.md). The staging/capacity notes below are historical.
+
 ## Implementation
 
 Based on Michael `2c5f4f9`. Group A retrieval/selection, the generation prompt, Qwen3-8B Q4_K_M, original 384 indexes and budgets remain unchanged. Additive trace records retain each candidate's identity, original text, recall routes, fusion score, exact reranker query, cross-encoder score, score rank and final selection order. The packer retains exclusions and all evidence actually sent, not just the evidence cited in the answer.

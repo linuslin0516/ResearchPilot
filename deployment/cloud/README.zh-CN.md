@@ -10,8 +10,8 @@
 
 ## 已验收部署
 
-- 应用源码：Michael `c360f4dcedf93cb6d69c3b783eb9ee1692916f4f`（Group A包含五个示例和响应时间）。
-- 项目 `cs6120-nlp-lab1`，VM `researchpilot-judges`，可用区 `us-central1-c`。
+- 应用发布版本：Michael `8544dda95720d33bba8e3a43e46358c4014b3f82`，包含 `6bc77ab` 的真实 RAG 过程展示和 SSE 流式输出。见[12月7日迁移验收](../docs/L4_MIGRATION_2026-12-07.md)。
+- 项目 `cs6120-nlp-lab1`，VM `researchpilot-judges-b`，可用区 `us-central1-b`。原美国中部和欧洲区旧实例已在验收后删除，旧磁盘保留作恢复备份。
 - `g2-standard-8`：一个NVIDIA L4, 8 vCPU，32 GiB RAM，100 GB平衡持久磁盘。
 - Ubuntu 24.04镜像 `common-cu129-ubuntu-2404-nvidia-580-v20261125`来自 `deeplearning-platform-release`；观察到NVIDIA驱动器 580.178.04.
 - 公共URL：<https://researchpilot-34-71-254-105.sslip.io/>。区域静态IP：`34.71.254.105`。
@@ -83,16 +83,16 @@ sudo docker compose run --rm --pull never \
 
 演示：**2026年12月7日, 15:00–18:00 美国/洛杉矶（PST）**。用户选择了手动启动/停止，并明确拒绝了新的IAM权限。**没有创建实例计划或新的IAM角色。**
 
-在**14:30 PST**左右启动，然后打开公共页面并提交一个示例问题以预热应用缓存。首次请求会加载CPU检索模型，耗时更长。停止的GPU VM会释放其GPU容量，因此如果区域无库存，启动可能会失败。成功的重置测试并不能保证未来的GPU容量。演示前请检查并预留恢复时间。
+12月7日用户要求部署成功后保持开机，并核算运行到12月8日19:00 PST的费用。新实例已经运行并预热，**不要在测试后停机**。重启后的首次请求会加载CPU检索模型，耗时更长。停机会释放GPU容量，再次启动可能因缺货失败。
 
 通过已认证的Cloud SDK，或使用Compute Engine中的启动/停止按钮：
 
 ```bash
-gcloud compute instances start researchpilot-judges --project=cs6120-nlp-lab1 --zone=us-central1-c
-gcloud compute instances stop researchpilot-judges --project=cs6120-nlp-lab1 --zone=us-central1-c
+gcloud compute instances start researchpilot-judges-b --project=cs6120-nlp-lab1 --zone=us-central1-b
+gcloud compute instances stop researchpilot-judges-b --project=cs6120-nlp-lab1 --zone=us-central1-b
 ```
 
-该虚拟机有一个**最大运行时长为四小时**，其终止操作为停止。从14:30开始，安排的演示内容将在该限制范围内进行。在18:00 之后手动停止。如果提前开始，首先在虚拟机停止时调整限制，以避免干扰演示。虚拟机停止时，URL不可用；数据和保留的IP地址会保留。
+新实例**没有最大运行时长或定时停机设置**，原来的四小时限制不再适用。等用户要求时手动停机；持续开机将持续计费。停机后网址不可访问，但数据和保留的IP仍在。
 
 Docker、Nginx以及Qwen的systemd服务在启动时会自动启动。刚启动的Qwen端点在加载时会返回503；不要仅凭网页健康端点判断模型是否准备就绪。在评委到达前，请使用`check_service.py`和一个真实的示例问题进行测试。
 
@@ -100,7 +100,7 @@ Docker、Nginx以及Qwen的systemd服务在启动时会自动启动。刚启动�
 
 ## 费用和故障排除
 
-官方的US-central G2按需列表价格在12月5检查时为**每小时$0.853624312**，包括该完整虚拟机的L4, vCPU和RAM。磁盘、静态IPv4和出站网络流量是额外费用。三小时演示大约需要$2.56的虚拟机时间；包含预热的3.5小时大约需要$2.99。计费页面在部署前显示剩余$48.11；计费更新可能会有延迟。原始停用的`researchpilot-l4`虚拟机在欧洲仍有一个独立的100 GB磁盘，也会产生存储费用。赠送额度不是硬性支出上限。
+12月7日再次核对的美国中部 G2 按需价格为**每小时 $0.853624312**，包含 L4、vCPU 和 RAM。磁盘、静态IP和出站流量另计。迁移前 Credits 页面显示剩余 **$46.54**；运行到 **12月8日19:00 PST**，计入轻量演示流量和备份存储后，预计总费用约 **$37–39**。账单可能延迟，Credits 不是硬性支出上限。两个旧实例已删除，但两块100 GB旧磁盘和迁移快照仍产生存储费用。
 
 官方参考：[G2定价](https://cloud.google.com/products/compute/pricing/accelerator-optimized)，[虚拟机运行时长限制](https://docs.cloud.google.com/compute/docs/instances/limit-vm-runtime)。
 

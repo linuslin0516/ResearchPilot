@@ -6,8 +6,8 @@ The complete application runs on GCP. A judge needs only a browser. No local GPU
 
 ## Accepted deployment
 
-- Application source: Michael `c360f4dcedf93cb6d69c3b783eb9ee1692916f4f` (Group A with five examples and response timing).
-- Project `cs6120-nlp-lab1`, VM `researchpilot-judges`, zone `us-central1-c`.
+- Application release: Michael `8544dda95720d33bba8e3a43e46358c4014b3f82`, including `6bc77ab` (real RAG process display and SSE streaming). See [December 7 migration acceptance](../docs/L4_MIGRATION_2026-12-07.md).
+- Project `cs6120-nlp-lab1`, VM `researchpilot-judges-b`, zone `us-central1-b`. The old central and European instances were deleted after acceptance; their disks remain as backups.
 - `g2-standard-8`: one NVIDIA L4, 8 vCPUs, 32 GiB RAM, 100 GB balanced persistent disk.
 - Ubuntu 24.04 image `common-cu129-ubuntu-2404-nvidia-580-v20261125` from `deeplearning-platform-release`; observed NVIDIA driver 580.178.04.
 - Public URL: <https://researchpilot-34-71-254-105.sslip.io/>. Regional static IP: `34.71.254.105`.
@@ -73,16 +73,16 @@ The script records the actual messages submitted to Qwen and checks that each ci
 
 Presentation: **December 7, 2026, 15:00–18:00 America/Los_Angeles (PST)**. The user chose manual start/stop and explicitly declined new IAM permissions. **No instance schedule or new IAM role was created.**
 
-Start around **14:30 PST**, then open the public page and submit a sample question to warm the application cache. First requests load the CPU retrieval models and take longer. A stopped GPU VM releases its GPU capacity, so starting can fail if the zone is out of stock. The successful reset test does not guarantee future GPU capacity. Check before the presentation and allow time for recovery.
+On December 7, the user requested keeping the replacement VM running after deployment, including through December 8 at 19:00 PST. It is already running and warm. **Do not stop it after a test.** First requests after a restart load the CPU retrieval models and take longer. Stopping releases GPU capacity, so starting again can fail if the zone is out of stock.
 
 From an authenticated Cloud SDK, or use the Start/Stop buttons in Compute Engine:
 
 ```bash
-gcloud compute instances start researchpilot-judges --project=cs6120-nlp-lab1 --zone=us-central1-c
-gcloud compute instances stop researchpilot-judges --project=cs6120-nlp-lab1 --zone=us-central1-c
+gcloud compute instances start researchpilot-judges-b --project=cs6120-nlp-lab1 --zone=us-central1-b
+gcloud compute instances stop researchpilot-judges-b --project=cs6120-nlp-lab1 --zone=us-central1-b
 ```
 
-The VM has a **four-hour maximum run duration**, with STOP as its termination action. Starting at 14:30 leaves the scheduled presentation within that limit. Stop manually after 18:00. If starting much earlier, first adjust the limit while the VM is stopped so it will not interrupt the presentation. The URL is unavailable while the VM is stopped; data and the reserved IP persist.
+The replacement has **no maximum runtime or scheduled stop**. The old four-hour limit no longer applies. Stop manually when the user requests it; charges continue until then. The URL is unavailable while stopped; data and the reserved IP persist.
 
 Docker, Nginx and the Qwen systemd service start automatically at boot. A just-started Qwen endpoint returns 503 while loading; do not treat the web health endpoint alone as model readiness. Use `check_service.py` and a real sample question before judges arrive.
 
@@ -96,10 +96,10 @@ On the next successful boot, the script verifies the embedded archive hash and b
 
 ```bash
 python deployment/cloud/prepare-startup-update.py --commit HEAD --output /path/to/startup-update.sh
-gcloud compute instances add-metadata researchpilot-judges --project=cs6120-nlp-lab1 --zone=us-central1-c --metadata-from-file=startup-script=/path/to/startup-update.sh
+gcloud compute instances add-metadata researchpilot-judges-b --project=cs6120-nlp-lab1 --zone=us-central1-b --metadata-from-file=startup-script=/path/to/startup-update.sh
 ```
 
-The official US-central G2 on-demand list price checked on December 5 was **$0.853624312/hour** for this complete VM including L4, vCPU and RAM. Disk, static IPv4 and outbound network traffic are additional. Three presentation hours cost about $2.56 in VM time; 3.5 hours including warmup cost about $2.99. The billing page showed $48.11 remaining before deployment; billing updates can lag. The original stopped `researchpilot-l4` VM in Europe still has a separate 100 GB disk, which also incurs storage charges. Credits are not a hard spending cap.
+The US-central G2 on-demand list price checked again on December 7 was **$0.853624312/hour** including L4, vCPU and RAM. Disk, static IPv4 and outbound network traffic are additional. Credits showed **$46.54 remaining** before migration. Running through December 8, 19:00 PST is estimated at **$37–39 total**, including light demo traffic and backup storage. Billing can lag; credits are not a hard spending cap. The two old instances were deleted, but their two 100 GB disks and the migration snapshot still incur storage charges. See the [budget and acceptance report](../docs/L4_MIGRATION_2026-12-07.md).
 
 Official references: [G2 pricing](https://cloud.google.com/products/compute/pricing/accelerator-optimized), [VM runtime limits](https://docs.cloud.google.com/compute/docs/instances/limit-vm-runtime).
 
