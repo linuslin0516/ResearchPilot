@@ -13,6 +13,14 @@ This directory can be copied out of the repository and run independently. It doe
 - Abstract dense is optional and defaults off. Title/abstract lexical recall remains active.
 - Embedding and `BAAI/bge-reranker-base` execute on CPU with four threads by default, matching the experiment. Qwen3-8B Q4_K_M is served separately on GPU.
 
+## RAG process and streaming answers
+
+The English frontend displays live recall, reranking and evidence-packing stages, then streams actual Qwen text deltas. After completion, **Explore the RAG process** shows recalled chunks and their original text, recall routes, cross-encoder scores, score ranks, coverage-aware selection order, budget exclusions, evidence actually sent to Qwen, and final cited IDs. A JSON trace export is available. Retrieval finishes before answer streaming begins.
+
+Scores and selection order are different: Group A preserves question-fragment and matched-paper coverage before filling the 24-chunk limit. A relevance score does not prove factual support. The 4,096-token budget can leave fewer than 24 chunks in the final prompt. The generation prompt and sampling limits are unchanged; the frontend uses SSE, while existing CLI callers retain synchronous output. Incomplete, truncated, or invalid-citation streams are discarded instead of saved as completed answers.
+
+See [December 7 validation](docs/STREAMING_VALIDATION_2026-12-07.md). Run `python scripts/check_streaming.py --output /path/to/report.json` for real-model validation. It records stream events and the sent prompt, and matches each evidence block to the index. This is separate from fixture-based unit/UI tests.
+
 ## Native startup
 
 Use Python 3.12, install a suitable PyTorch wheel, then:

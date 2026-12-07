@@ -13,7 +13,7 @@ The complete application runs on GCP. A judge needs only a browser. No local GPU
 - Public URL: <https://researchpilot-34-71-254-105.sslip.io/>. Regional static IP: `34.71.254.105`.
 - Nginx exposes HTTPS and redirects HTTP. Streamlit and llama.cpp listen only on `127.0.0.1`, ports 8501 and 8000 respectively. Only 80/443 are publicly allowed; SSH is restricted to Google IAP.
 - The CPU application runs in Docker with host networking to reach the loopback-only model service. The model runs as a separate unprivileged systemd service on the same VM. No VM service account or GitHub credentials are needed at runtime.
-- Model, runtime release, SHA256, context and sampling settings: [model.json](model.json). Evidence budget 4096, output cap 1024, context 8192, reasoning off, one inference slot. Group A is a single non-streaming completion; it does not include the earlier experimental 14B streaming changes.
+- Model, runtime release, SHA256, context and sampling settings: [model.json](model.json). Evidence budget 4096, output cap 1024, context 8192, reasoning off, one inference slot. Group A makes one completion call. The December 7 frontend adds real SSE streaming and an inspectable RAG trace; synchronous CLI behavior remains available. This uses the same Qwen3-8B, not the earlier 14B experiment. See [update validation](../docs/STREAMING_VALIDATION_2026-12-07.md) for the distinction between local validation and the live cloud version.
 
 ## Data and validation
 

@@ -40,6 +40,12 @@ class RecallContracts(unittest.TestCase):
         hits,trace=f.retrieve('Describe SimCLR training and batch size.')
         self.assertLessEqual(trace['reranked_chunk_count'],48)
         self.assertLessEqual(len(hits),24)
+        details = trace['candidate_details']
+        self.assertEqual([d['reranker_score'] for d in details], trace['reranker_scores'])
+        selected = sorted((d for d in details if d['selection_order'] is not None),
+                          key=lambda d: d['selection_order'])
+        self.assertEqual([d['chunk_id'] for d in selected], [h['chunk_id'] for h in hits])
+        self.assertEqual([d['text'] for d in selected], [h['text'] for h in hits])
         duplicate=next(h for h in trace['seed_candidates'] if h['paper_id']=='p')
         self.assertEqual(len(duplicate['duplicate_sources']),2)
         self.assertEqual(f.retrieve('Describe SimCLR.',paper_id='absent')[0],[])

@@ -17,7 +17,7 @@
 - 公共URL：<https://researchpilot-34-71-254-105.sslip.io/>。区域静态IP：`34.71.254.105`。
 - Nginx暴露HTTPS并重定向HTTP。Streamlit和llama.cpp仅监听 `127.0.0.1`，端口 8501和 8000分别。仅允许 80/443公开；SSH限制为Google IAP。
 - CPU应用在Docker中运行，使用主机网络以访问仅限环回的模型服务。模型作为同一VM上的独立无特权systemd服务运行。运行时不需要VM服务账户或GitHub凭据。
-- 模型、运行时版本、SHA256,上下文和采样设置：[model.json](model.json)。证据预算 4096,输出上限 1024,上下文 8192,推理关闭，一个推理槽。Group A是一个单次非流式完成；不包括之前的实验 14B流式更改。
+- 模型、运行时版本、SHA256、上下文和采样设置：[model.json](model.json)。证据预算 4096，输出上限 1024，上下文 8192，关闭思考，一个推理槽。Group A 只调用一次生成。12 月 7 日前端新增真实 SSE 流式输出和可查看的 RAG 过程，CLI 保持同步输出；仍使用 Qwen3-8B。请通过[更新验收记录](../docs/STREAMING_VALIDATION_2026-12-07.md)区分本地验收与云端实际版本。
 
 <a id="data-and-validation"></a>
 

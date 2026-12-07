@@ -25,15 +25,21 @@ def build_retriever(*, abstract_dense=False):
                           fulltext_directory=os.getenv("RAG_FULLTEXT_DIRECTORY") or None)
 
 
-def answer(question, retriever, *, paper_id=None, generator=None):
+def answer(question, retriever, *, paper_id=None, generator=None, on_token=None, on_stage=None):
     question = question.strip()
     if not question:
         raise ValueError("Question must contain text")
     started = perf_counter()
-    candidates, trace = retriever.retrieve(question, paper_id=paper_id)
+    if on_stage:
+        on_stage('retrieving', {})
+    kwargs = {'on_stage': on_stage} if on_stage else {}
+    candidates, trace = retriever.retrieve(question, paper_id=paper_id, **kwargs)
     retrieved = perf_counter()
+    if on_stage:
+        on_stage('retrieved', trace)
     # Group A: original prompt. Never pass the retrieval fragments to the generator.
-    result = (generator or Generator()).answer(question, candidates, evidence_budget=4096)
+    result = (generator or Generator()).answer(question, candidates, evidence_budget=4096,
+                                               on_token=on_token, on_stage=on_stage)
     finished = perf_counter()
     trace.update(answer_mode="A", abstract_dense_enabled=retriever.abstract_dense,
                  llm_audit=False)

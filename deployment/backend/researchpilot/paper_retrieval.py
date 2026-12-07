@@ -25,8 +25,8 @@ class PaperRetriever:
         if self.fulltext.index.ntotal != len(self.fulltext.meta):
             raise ValueError("Full-text index and metadata have different row counts.")
 
-    def retrieve(self, question, paper_id=None):
-        return self.focused_recall.retrieve(question, paper_id)
+    def retrieve(self, question, paper_id=None, *, on_stage=None):
+        return self.focused_recall.retrieve(question, paper_id, on_stage=on_stage)
 
     @cached_property
     def abstract_metadata(self):

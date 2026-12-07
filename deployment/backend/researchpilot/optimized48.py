@@ -71,7 +71,7 @@ class FocusedRecall:
                 resolved.append({'mention': name, 'title': matches[0]['title'], 'paper_ids': matches[0]['ids']})
         return resolved[:4]
 
-    def retrieve(self, question, paper_id=None):
+    def retrieve(self, question, paper_id=None, *, on_stage=None):
         r = self.r
         start = perf_counter()
         entities = self.resolve(question) if not paper_id else []
@@ -109,7 +109,9 @@ class FocusedRecall:
                 if slot is not None:
                     support.setdefault(key,{})[slot] = max(support.get(key,{}).get(slot,0),1/(60+rank))
                 keys.append(key)
-            routes.append({'route':route,'slot':slot,'chunk_ids':[h['chunk_id'] for h in hits]})
+            routes.append({'route':route,'slot':slot,'chunk_ids':[h['chunk_id'] for h in hits],
+                           'candidates': [{'paper_id': h[r.paper_key], 'chunk_id': h['chunk_id']}
+                                          for h in hits]})
             return keys
         add(base, None, 'original_hybrid')
         method_names = " ".join(dict.fromkeys(w for w in TOKEN.findall(question)
@@ -145,6 +147,17 @@ class FocusedRecall:
         for k in chosen:
             strongest = max(support.get(k,{}),key=support.get(k,{}).get) if support.get(k) else None
             queries.append(question if strongest is None else slots[strongest] + ' | ' + question)
+        details = []
+        for j, k in enumerate(chosen):
+            h = seeds[j]
+            origins = [route['route'] for route in routes if any(
+                source in route['candidates'] for source in h['duplicate_sources'])]
+            details.append({**r.evidence(h), 'recall_order': j + 1,
+                            'fusion_score': scores[k], 'routes': list(dict.fromkeys(origins)),
+                            'reranker_query': queries[j], 'duplicate_sources': h['duplicate_sources']})
+        if on_stage:
+            on_stage('recalled', {'candidate_details': details, 'requirements': slots,
+                                 'resolved_entities': entities, 'recall_routes': routes})
         values=[]
         for off in range(0,len(seeds),32):
             values.extend(float(v) for v in r.reranker.predict([
@@ -160,6 +173,9 @@ class FocusedRecall:
             if eligible and eligible[0] not in selected:selected.append(eligible[0])
         selected += [j for j in rank if j not in selected]
         selected=selected[:24]
+        for j, detail in enumerate(details):
+            detail.update(reranker_score=values[j], score_rank=rank.index(j) + 1,
+                          selection_order=selected.index(j) + 1 if j in selected else None)
         evidence=[]
         for j in selected:
             h=seeds[j];e=r.evidence(h)
@@ -171,6 +187,7 @@ class FocusedRecall:
         return evidence, {'mode':'traditional-48-focused','requirements':slots,'resolved_entities':entities,
             'k1':48,'k2':None,'seed_chunk_ids':[h['chunk_id'] for h in seeds],
             'seed_candidates':seeds,'recall_routes':routes,'scoped_papers':scope,
+            'candidate_details':details,
             'reranked_chunk_count':len(seeds),'reranker_scores':values,
             'final_chunk_ids':[seeds[j]['chunk_id'] for j in selected],
             'timing_seconds':{'recall':recalled-start,'rerank':perf_counter()-recalled},
