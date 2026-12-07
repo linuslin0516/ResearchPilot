@@ -26,3 +26,9 @@ Raw local requests/results: `gcp-runtime/streaming-local-2026-12-07.json` outsid
 ## Cloud rollout status
 
 Three attempts to start the existing `researchpilot-judges` VM in `us-central1-c`, including the user's deployment retry, returned `ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS` for L4. The stopped VM has not been updated: the public URL does not yet serve this frontend revision. The original IP, TLS, private model endpoint and manual start/stop arrangement remain unchanged. Deploy this commit when zonal capacity is available, then rebuild the existing app image and run `scripts/check_streaming.py` inside the container before public-page acceptance. No extra VM, reservation or new IAM access was created to work around the shortage.
+
+### Subsequent staging on the original L4
+
+The user requested retaining the original L4. Two further start attempts also failed for zonal capacity. Application commit `6bc77ab` is pushed to Michael. A one-time startup updater with release commit `8544dda95720d33bba8e3a43e46358c4014b3f82` was installed on **the existing VM**, and its 75,777-byte content was read back and compared exactly. Bundle SHA256: `0f4d16b19c101018b83078d2815e1b0e4d57b3d196cb69eb051ddbd76ed5d191`. Existing SSH and access metadata were preserved. No new host or IAM permission was added.
+
+This is **staged, not activated**. It neither schedules a start nor reserves an L4. The next successful manual start will build and preflight the release, run genuine streaming requests, and activate it if checks pass. The updater retains the previous image and restores it if activation fails. See [cloud update instructions](../cloud/README.md#stage-an-update-while-the-existing-l4-is-stopped). GPU execution, image build and public-browser acceptance of this revision remain pending. The unchanged four-hour maximum runtime still applies. The temporary local Qwen and frontend used for acceptance were stopped.
